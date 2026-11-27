@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   restDaysAfter,
-  carbTargets, generatePlan, longestReachedOn, raceEffortLongRuns, raceEffortShare, mondayOf, STRENGTH_MINUTES, hikePackPct, rampedFocuses, strengthBlockOf, strengthFocuses, recoveryWeeks, slotsForWeek, steadyBlockMinutes, strengthDaysOf, suggestLongRunMaxMinutes, thresholdReps, type HistoryRun, type PlanOptions, type SessionKind, type WeeklySchedule,
+  carbTargets, generatePlan, hillSprintCount, longestReachedOn, raceEffortLongRuns, raceEffortShare, mondayOf, STRENGTH_MINUTES, hikePackPct, rampedFocuses, strengthBlockOf, strengthFocuses, recoveryWeeks, slotsForWeek, steadyBlockMinutes, strengthDaysOf, suggestLongRunMaxMinutes, thresholdReps, type HistoryRun, type PlanOptions, type SessionKind, type WeeklySchedule,
 } from "./planGenerator";
 import { guardBreaches, referenceAt, runReferences } from "./sessionGuard";
 
@@ -244,6 +244,26 @@ describe("current week and past races", () => {
     expect(thisWeek).not.toContain("quality");
     expect(thisWeek.filter((k) => k !== "strength").length).toBe(kinds([])[0].filter((k) => k !== "strength").length);
     expect(nextWeek).toContain("quality");
+  });
+
+  it("puts hill sprints on one easy run in each base week, none outside base", () => {
+    const race = { name: "r", day: TODAY + 200, expectedHours: 6 };
+    const plan = generatePlan(hist, { ...schedule, runsPerWeek: 5, weeklyMinutes: 360 }, race, TODAY, { ...OPTIONS, weeksSinceStart: 3 });
+    const base = plan.weeks.filter((w) => w.phase === "base");
+    expect(base.length).toBeGreaterThan(0);
+    for (const w of plan.weeks) {
+      const sprints = w.sessions.filter((x) => x.hillSprints);
+      if (w.phase !== "base") expect(sprints).toEqual([]);
+      else if (w.sessions.some((x) => x.kind === "easy" && x.minutes >= 30)) {
+        expect(sprints).toHaveLength(1);
+        expect(sprints[0].kind).toBe("easy");
+      }
+    }
+    expect(base[0].sessions.find((x) => x.hillSprints)?.hillSprints).toBe(hillSprintCount(3 + plan.weeks.indexOf(base[0])));
+  });
+
+  it("builds the hill sprints from four to eight, one more every two weeks", () => {
+    expect([0, 1, 2, 3, 7, 8, 30].map(hillSprintCount)).toEqual([4, 4, 5, 5, 7, 8, 8]);
   });
 
   it("keeps this week's strength days when re-planned mid-week", () => {

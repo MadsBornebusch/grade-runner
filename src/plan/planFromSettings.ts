@@ -44,7 +44,7 @@ export function planInputsKey(settings: PlanSettings, carbs: CarbInputs): string
   // The leading version bumps when the generator's output changes shape,
   // so stored snapshots regenerate.
   return JSON.stringify([
-    21, race.courseId, race.date, race.descentM, race.steepDescentM, race.distanceKm, race.expectedHoursOverride && roundedExpectedHours(race.expectedHoursOverride),
+    22, race.courseId, race.date, race.descentM, race.steepDescentM, race.distanceKm, race.expectedHoursOverride && roundedExpectedHours(race.expectedHoursOverride),
     settings.schedule, settings.longRunMoves, carbs.raceGPerH, settings.carbsStartGPerH, settings.strengthStartedOn, settings.pastGoalRaces,
   ]);
 }
@@ -148,6 +148,7 @@ export function planFromSettings(
       carbs: { raceGPerH: carbs.raceGPerH, startGPerH: carbs.startGPerH },
       includeCurrentWeek: true,
       doneThisWeek,
+      weeksSinceStart: settings.strengthStartedOn ? Math.max(0, (mondayOf(today) - mondayOf(dayNumberOf(settings.strengthStartedOn))) / 7) : 0,
       raceDays: [
         dayNumberOf(race.date),
         ...settings.pastGoalRaces.map(dayNumberOf),

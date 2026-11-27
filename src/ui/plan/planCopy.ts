@@ -38,8 +38,9 @@ export const KIND_TITLE: Record<SessionKind, string> = {
 export const UPHILL_REPS_MIN_CLIMB_M = 50;
 const uphillReps = (s: PlannedSession) => s.kind === "quality" && !!s.reps && s.climbM >= UPHILL_REPS_MIN_CLIMB_M;
 
-/** The session's name: KIND_TITLE, except a threshold run with hills. */
-export const sessionTitle = (s: PlannedSession) => (uphillReps(s) ? "Uphill intervals" : KIND_TITLE[s.kind]);
+/** The session's name: KIND_TITLE, except a threshold run with hills and an easy run with hill sprints. */
+export const sessionTitle = (s: PlannedSession) =>
+  uphillReps(s) ? "Uphill intervals" : s.kind === "easy" && s.hillSprints ? `${KIND_TITLE.easy} + hill sprints` : KIND_TITLE[s.kind];
 
 /** "5 × 3 min uphill", or null for a session without reps. */
 export function repsLine(s: PlannedSession): string | null {
@@ -70,6 +71,7 @@ export function effortChip(s: PlannedSession, t: IntensityTargets): string | nul
     return t.easyMaxHr ? `Easy · under ${t.easyMaxHr} bpm` : "Easy";
   }
   if (s.kind === "quality") return t.quality ? bpm(t.quality.lo, t.quality.hi) : "Comfortably hard";
+  if (s.kind === "easy" && s.hillSprints) return `${s.hillSprints} × 8–10 s sprints`;
   return null;
 }
 
@@ -78,6 +80,7 @@ export function effortDetail(s: PlannedSession, t: IntensityTargets): string | n
   const easy = t.easyMaxHr ? `Easy, under ${t.easyMaxHr} bpm` : "Easy, conversational";
   switch (s.kind) {
     case "easy":
+      return s.hillSprints ? `${easy}, then ${s.hillSprints} × 8–10 s hill sprints` : easy;
     case "descent":
       return easy;
     case "hike":
@@ -102,6 +105,13 @@ export function howToRun(s: PlannedSession, raceName: string, strengthCounts: bo
   const under = t.easyMaxHr ? ` (under ${t.easyMaxHr} bpm)` : "";
   switch (s.kind) {
     case "easy":
+      if (s.hillSprints) {
+        return (
+          `Relaxed${under}, then at the end ${s.hillSprints} hill sprints: 8–10 s up a steep hill, close to all-out but smooth and tall, ` +
+          `driving the knees and arms. Walk back down and rest 2–3 min, so each one is as fast as the first. ` +
+          `They build power and form without tiring you. Stop early if one feels slower or anything twinges.`
+        );
+      }
       return `Relaxed${under}. You can talk in full sentences.`;
     case "long": {
       const carbs = s.carbsGPerH ? ` Take carbs from the first 20 min, a little every 20 min: ${s.carbsGPerH} g/h today.` : "";

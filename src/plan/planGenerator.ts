@@ -161,6 +161,9 @@ export interface PlanOptions {
    * mid-week re-plan): the week's one uphill-interval session, descent
    * session or hike isn't planned a second time. */
   doneThisWeek?: SessionKind[];
+  /** Full weeks since the plan began (its first Monday), for the hill
+   * sprints' progression. */
+  weeksSinceStart?: number;
   /** Days of user-confirmed races and the goal race: a run on one counts
    * as a race for the recovery after it, whatever its size against the
    * athlete's recent runs. */
@@ -202,6 +205,8 @@ export interface PlannedSession {
   strengthFocus?: StrengthFocus;
   /** Weighted uphill hikes: pack weight, % of body weight. */
   packPct?: number;
+  /** Easy runs in base: short hill sprints at the end, this many. */
+  hillSprints?: number;
   /** Threshold runs: the reps (uphill where the week's hills allow). */
   reps?: number;
   repMinutes?: number;
@@ -380,6 +385,22 @@ export function thresholdReps(minutes: number, weeksToRace: number): { reps: num
 export type StrengthBlock = "heavy" | "me";
 export function strengthBlockOf(weeksToRace: number): StrengthBlock {
   return weeksToRace > ME_WEEKS ? "heavy" : "me";
+}
+
+/** Assumption (user request, 2026-11-27): hill sprints once a week in
+ * base, at the end of an easy run: 8-10 s near all-out up a steep hill,
+ * walking back down 2-3 min between, so they train power and form with
+ * little fatigue. Four at first, one more every two weeks of the plan, up
+ * to eight; a common progression in ultra base plans, not a measured
+ * dose. */
+export const HILL_SPRINTS_START = 4;
+export const HILL_SPRINTS_MAX = 8;
+/** An easy run this long or longer has room for the sprints after a
+ * proper warm-up. Assumption. */
+const HILL_SPRINT_MIN_RUN_MINUTES = 30;
+
+export function hillSprintCount(planWeek: number): number {
+  return Math.min(HILL_SPRINTS_MAX, HILL_SPRINTS_START + Math.floor(Math.max(0, planWeek) / 2));
 }
 
 /** Assumption: the weighted hike's pack starts at 5% of body weight (iRunFar
@@ -650,7 +671,7 @@ export function generatePlan(
       prevLongDay, nextLongDay: start + 7 + (schedule.longRunWeekdayByWeek?.get(start + 7) ?? schedule.longRunWeekday),
       longRunCapMinutes: schedule.longRunMaxMinutes, cappedDays, steadyDays, weeksToRace,
       raceEffortShare: raceEffortShare(weeksToRace, taper.length + specificWeeks),
-      strengthLevel: (options.strengthLevel ?? 0) + w, restUntil,
+      strengthLevel: (options.strengthLevel ?? 0) + w, planWeek: (options.weeksSinceStart ?? 0) + w, restUntil,
     });
     const plannedMech = sessions.reduce((s, x) => s + x.mechanical, 0);
     const plannedMin = sessions
@@ -768,6 +789,8 @@ interface WeekState {
   raceEffortShare: number;
   /** Level on the strength ramp this week. */
   strengthLevel: number;
+  /** Weeks since the plan began (PlanOptions.weeksSinceStart), this one's. */
+  planWeek: number;
   /** Nothing before this day: the days off after a race. */
   restUntil: number;
 }
@@ -961,6 +984,14 @@ function planWeek(
         hike.packPct = hikePackPct(state.weeksToRace);
         hasHike = true;
       }
+    }
+    // Base: hill sprints at the end of one easy run, preferably not next
+    // to the uphill intervals or the day before the long run.
+    if (phase === "base") {
+      const left = easy.filter((r) => r.kind === "easy" && r.minutes >= HILL_SPRINT_MIN_RUN_MINUTES);
+      const nearHard = new Set([state.nextLongDay - 1, start + longRunWeekday - 1, ...(quality ? [quality.day - 1, quality.day + 1] : [])]);
+      const sprints = left.find((r) => !nearHard.has(r.day)) ?? left[0];
+      if (sprints) sprints.hillSprints = hillSprintCount(state.planWeek);
     }
   }
   const focuses = focusesFor(hasHike);

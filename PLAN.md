@@ -4738,6 +4738,18 @@ start at today's shown level). The cards:
   cap grows from what was actually run, floored by the single-run allowance.
 - Plan inputs key bumped to 13.
 
+### Hill sprints in base (built 2026-11-27)
+
+- **What (user request).** One easy run a week in base ends with hill sprints: 8-10 s
+  close to all-out up a steep hill, walking back down 2-3 min between. Power and running
+  form with little fatigue. None in specific, deload, taper or recovery weeks.
+- **Dose (`hillSprintCount`).** Assumption, a common progression rather than a measured
+  dose: 4 at first, one more every two weeks since the plan began
+  (`PlanOptions.weeksSinceStart`, from `strengthStartedOn`), up to 8.
+- **Which run.** An easy run of 30 min or more, preferably not the day before the long
+  run or next to the uphill intervals. The run's time, load and hills don't change.
+- Shown as "Easy run + hill sprints", with the count on the card. Inputs key 22.
+
 ### Done against plan, and building too fast (built 2026-11-07)
 
 - **Why (user request).** See per week how much was done against what was planned, for
