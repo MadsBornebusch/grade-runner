@@ -4745,7 +4745,8 @@ start at today's shown level). The cards:
   form with little fatigue. None in specific, deload, taper or recovery weeks.
 - **Dose (`hillSprintCount`).** Assumption, a common progression rather than a measured
   dose: 4 at first, one more every two weeks since the plan began
-  (`PlanOptions.weeksSinceStart`, from `strengthStartedOn`), up to 8.
+  (`PlanOptions.weeksSinceStart`, from `strengthStartedOn`, or from 23 Nov 2026 for a plan
+  begun before sprints were added, so they start at 4), up to 8.
 - **Which run.** An easy run of 30 min or more, preferably not the day before the long
   run or next to the uphill intervals. The run's time, load and hills don't change.
 - Shown as "Easy run + hill sprints", with the count on the card. Inputs key 22.

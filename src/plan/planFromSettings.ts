@@ -110,6 +110,18 @@ export function hikeHillRuns(settings: PlanSettings): HistoryRun[] {
   }));
 }
 
+/** The hill sprints were added to the plan this week: a plan begun before
+ * it counts their progression from here, so they start at the bottom. */
+const HILL_SPRINTS_FROM = "2026-11-23";
+
+/** Full weeks from the plan's first Monday (or HILL_SPRINTS_FROM, if
+ * later) to today's, for PlanOptions.weeksSinceStart. */
+function weeksSince(startedOn: string | null, today: number): number {
+  if (!startedOn) return 0;
+  const from = Math.max(mondayOf(dayNumberOf(startedOn)), dayNumberOf(HILL_SPRINTS_FROM));
+  return Math.max(0, (mondayOf(today) - from) / 7);
+}
+
 export function planFromSettings(
   history: DatedHistoryRun[],
   settings: PlanSettings,
@@ -148,7 +160,7 @@ export function planFromSettings(
       carbs: { raceGPerH: carbs.raceGPerH, startGPerH: carbs.startGPerH },
       includeCurrentWeek: true,
       doneThisWeek,
-      weeksSinceStart: settings.strengthStartedOn ? Math.max(0, (mondayOf(today) - mondayOf(dayNumberOf(settings.strengthStartedOn))) / 7) : 0,
+      weeksSinceStart: weeksSince(settings.strengthStartedOn, today),
       raceDays: [
         dayNumberOf(race.date),
         ...settings.pastGoalRaces.map(dayNumberOf),
