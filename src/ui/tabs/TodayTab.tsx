@@ -209,7 +209,7 @@ export function TodayTab({ plan, formInputs, navigate }: TodayTabProps) {
           done={doneOf(openSession)}
           onToggleDone={() => toggleSessionDone(openSession, doneOf(openSession), today)}
           today={today}
-          {...sessionControls(shown, weeks, today, () => setOpenSession(null))}
+          {...sessionControls(shown, weeks, today, !!doneOf(shown), () => setOpenSession(null))}
           onClose={() => setOpenSession(null)}
         />
       )}

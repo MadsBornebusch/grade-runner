@@ -168,8 +168,8 @@ export function ScheduleTab({ plan, formInputs, rest, navigate }: ScheduleTabPro
           onToggleDone={() => toggleSessionDone(openSession, doneOf(openSession), plan.today)}
           today={plan.today}
           {...(openSession.kind === "long"
-            ? { move: canMove && openSession.day >= plan.today ? longRunMove(week.start, weekdayOf(openSession.day), moveLongRun) : undefined }
-            : sessionControls(shown, weeks, plan.today, () => setOpenSession(null)))}
+            ? { move: canMove ? longRunMove(week.start, weekdayOf(openSession.day), moveLongRun) : undefined }
+            : sessionControls(shown, weeks, plan.today, !!doneOf(shown), () => setOpenSession(null)))}
           onClose={() => setOpenSession(null)}
         />
       )}

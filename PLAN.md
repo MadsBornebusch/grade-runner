@@ -4771,6 +4771,8 @@ start at today's shown level). The cards:
   days where they can. Done kinds this week are still not planned again.
 - **Flat intervals.** Same reps and load, no climb, descent or steep descent; the week's
   hills go to the other runs. Shown as "Flat intervals". Inputs key 23.
+- A pin for a session the week doesn't have (sprints outside base, a hike outside the ME
+  block) still makes its day a run day: the athlete picked that day.
 
 ### Done against plan, and building too fast (built 2026-11-07)
 

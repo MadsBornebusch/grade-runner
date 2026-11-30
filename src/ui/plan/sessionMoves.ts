@@ -28,11 +28,12 @@ export function setFlatIntervalsFrom(weekStart: number, flat: boolean) {
   planSettingsStore.set((s) => ({ ...s, flatIntervals: fromWeek(s.flatIntervals, weekStart, flat) }));
 }
 
-/** Move and terrain controls for a session today or later; past ones are
- * done or missed, and a re-plan counts a moved past one as done. */
-export function sessionControls(s: PlannedSession, weeks: PlanWeek[] | undefined, today: number, onDone: () => void) {
+/** Move and terrain controls for a session today or later and not ticked
+ * done; past ones are done or missed, and a re-plan counts a moved past
+ * one as done. */
+export function sessionControls(s: PlannedSession, weeks: PlanWeek[] | undefined, today: number, done: boolean, onDone: () => void) {
   const kind = movableOf(s);
-  if (!kind || s.day < today) return {};
+  if (!kind || s.day < today || done) return {};
   const weekStart = mondayOf(s.day);
   const longDay = weeks?.find((w) => w.start === weekStart)?.sessions.find((x) => x.kind === "long")?.day;
   const move: SessionMove = {

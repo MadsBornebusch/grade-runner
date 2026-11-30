@@ -34,6 +34,18 @@ describe("planFromSettings", () => {
     expect(out.snapshot.generic).toBe(true);
   });
 
+  it("puts moved intervals on their day, flat, from the week they were moved", () => {
+    const monday = "2026-11-02";
+    const out = planFromSettings(history, { ...settings, sessionMoves: { quality: { [monday]: 2 } }, flatIntervals: { [monday]: true } }, today, carbs);
+    if (!("snapshot" in out)) throw new Error("no plan");
+    const quality = out.snapshot.plan.weeks.flatMap((w) => w.sessions).filter((s) => s.kind === "quality");
+    const before = quality.filter((s) => s.day < dayNumberOf(monday));
+    const after = quality.filter((s) => s.day >= dayNumberOf(monday));
+    expect(after.length).toBeGreaterThan(3);
+    for (const s of after) expect([s.day - mondayOf(s.day), s.flat, s.climbM]).toEqual([2, true, 0]);
+    expect(before.some((s) => s.flat)).toBe(false);
+  });
+
   it("turns long-run moves into the generator's map", () => {
     const sched = scheduleFromSettings({ ...settings, longRunMoves: { "2026-10-26": 6 } }, 6);
     expect(sched.longRunWeekdayByWeek?.get(dayNumberOf("2026-10-26"))).toBe(6);
