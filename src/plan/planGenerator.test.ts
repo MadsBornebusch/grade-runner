@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   restDaysAfter,
-  carbTargets, generatePlan, hillSprintCount, longestReachedOn, raceEffortLongRuns, raceEffortShare, mondayOf, STRENGTH_MINUTES, hikePackPct, rampedFocuses, strengthBlockOf, strengthFocuses, recoveryWeeks, slotsForWeek, steadyBlockMinutes, strengthDaysOf, suggestLongRunMaxMinutes, thresholdReps, type HistoryRun, type PlanOptions, type SessionKind, type WeeklySchedule,
+  carbTargets, generatePlan, hillSprintCount, longestReachedOn, pinRunDays, raceEffortLongRuns, raceEffortShare, mondayOf, STRENGTH_MINUTES, hikePackPct, rampedFocuses, strengthBlockOf, strengthFocuses, recoveryWeeks, slotsForWeek, steadyBlockMinutes, strengthDaysOf, suggestLongRunMaxMinutes, thresholdReps, type HistoryRun, type PlanOptions, type SessionKind, type WeeklySchedule,
 } from "./planGenerator";
 import { guardBreaches, referenceAt, runReferences } from "./sessionGuard";
 
@@ -40,6 +40,9 @@ function randomCase(seed: number) {
   const race = { name: "test", day: TODAY + 30 + Math.floor(200 * r()), expectedHours: 1 + 10 * r() };
   // Move the long run in one random week.
   schedule.longRunWeekdayByWeek = new Map([[TODAY - ((((TODAY + 3) % 7) + 7) % 7) + 7 * (2 + Math.floor(6 * r())), Math.floor(7 * r())]]);
+  // And the intervals and hill sprints to days of the athlete's own.
+  const pins = { quality: Math.floor(7 * r()), hillSprints: Math.floor(7 * r()) };
+  schedule.sessionDaysFor = () => pins;
   return { schedule, hist, race };
 }
 
@@ -66,11 +69,13 @@ describe("generatePlan invariants (random cases)", () => {
         const ref = referenceAt([...before, ...planned.slice(0, i)], s.day);
         expect(guardBreaches(s, ref)).toEqual([]);
       });
-      // At most one quality session a week, never the day after a long run.
+      // At most one quality session a week, never the day after a long run
+      // unless the athlete pinned it there.
       const all = plan.weeks.flatMap((w) => w.sessions);
       const longDays = new Set(all.filter((x) => x.kind === "long").map((x) => x.day));
       for (const w of plan.weeks) expect(w.sessions.filter((x) => x.kind === "quality").length).toBeLessThanOrEqual(1);
-      for (const q of all.filter((x) => x.kind === "quality")) expect(longDays.has(q.day - 1)).toBe(false);
+      const pinnedQuality = schedule.sessionDaysFor?.(0).quality;
+      for (const q of all.filter((x) => x.kind === "quality" && x.day - mondayOf(x.day) !== pinnedQuality)) expect(longDays.has(q.day - 1)).toBe(false);
       // Strength by phase (two in build weeks, one in lighter weeks, none
       // in race week or right after a race), outside the budget, never on
       // or the day before a long run, each with a focus.
@@ -264,6 +269,66 @@ describe("current week and past races", () => {
 
   it("builds the hill sprints from four to eight, one more every two weeks", () => {
     expect([0, 1, 2, 3, 7, 8, 30].map(hillSprintCount)).toEqual([4, 4, 5, 5, 7, 8, 8]);
+  });
+
+  it("swaps a pinned day in for the nearest run day, first in line", () => {
+    // Long run Saturday; runs Tue, Thu, Sun.
+    expect(pinRunDays([1, 3, 6], 5, { quality: 2 })).toEqual([2, 1, 6]);
+    expect(pinRunDays([1, 3, 6], 5, { quality: 3 })).toEqual([3, 1, 6]);
+    expect(pinRunDays([1, 3, 6], 5, { quality: 5 })).toEqual([1, 3, 6]);
+    expect(pinRunDays([1, 3, 6], 5, { quality: 2, hike: 0 })).toEqual([2, 0, 6]);
+  });
+
+  it("puts pinned intervals on their day every week, the week's runs otherwise the same", () => {
+    const race = { name: "r", day: TODAY + 150, expectedHours: 6 };
+    const plain = generatePlan(hist, schedule, race, TODAY, OPTIONS);
+    const pinned = generatePlan(hist, { ...schedule, sessionDaysFor: () => ({ quality: 2 }) }, race, TODAY, OPTIONS);
+    const withQuality = pinned.weeks.filter((w) => w.sessions.some((x) => x.kind === "quality"));
+    expect(withQuality.length).toBeGreaterThan(3);
+    for (const w of withQuality) expect(w.sessions.find((x) => x.kind === "quality")!.day - w.start).toBe(2);
+    const runs = (p: typeof plain) => p.weeks.map((w) => w.sessions.filter((x) => x.kind !== "strength").length);
+    expect(runs(pinned)).toEqual(runs(plain));
+  });
+
+  it("keeps a pin in a light week and ignores one on the long-run day", () => {
+    const race = { name: "r", day: TODAY + 150, expectedHours: 6 };
+    const light = generatePlan(hist, { ...schedule, weeklyMinutes: 150, runsPerWeek: 5, sessionDaysFor: () => ({ quality: 1 }) }, race, TODAY, OPTIONS);
+    for (const w of light.weeks) {
+      const q = w.sessions.find((x) => x.kind === "quality");
+      if (q) expect(q.day - w.start).toBe(1);
+    }
+    const onLong = generatePlan(hist, { ...schedule, sessionDaysFor: () => ({ quality: 5 }) }, race, TODAY, OPTIONS);
+    const builds = onLong.weeks.filter((w) => w.phase === "base");
+    for (const w of builds) {
+      const q = w.sessions.find((x) => x.kind === "quality")!;
+      expect(q.day - w.start).not.toBe(5);
+    }
+  });
+
+  it("re-planned after a pinned day, doesn't bring back the run day it replaced", () => {
+    const race = { name: "r", day: TODAY + 120, expectedHours: 6 };
+    // Pinned to Wednesday (19998); re-planned Thursday (19999), Tue and Wed run.
+    const short = { movingMin: 30, distanceKm: 5, descentM: 50, steepDescentM: 0, climbM: 50, mechanical: 35 };
+    const ran = [...hist.filter((r) => r.day < 19997), { ...short, day: 19997 }, { ...short, day: 19998 }];
+    const plan = generatePlan(ran, { ...schedule, sessionDaysFor: () => ({ quality: 2 }) }, race, 19999, { ...OPTIONS, includeCurrentWeek: true, doneThisWeek: ["quality"] });
+    const runDays = plan.weeks[0].sessions.filter((x) => x.kind !== "strength").map((x) => x.day - 19996);
+    expect(runDays).toContain(5);
+    expect(runDays).not.toContain(3);
+    // Unpinned, Thursday is a run day.
+    const unpinned = generatePlan(ran, schedule, race, 19999, { ...OPTIONS, includeCurrentWeek: true, doneThisWeek: ["quality"] });
+    expect(unpinned.weeks[0].sessions.some((x) => x.day === 19999 && x.kind !== "strength")).toBe(true);
+  });
+
+  it("gives flat intervals no hills and leaves the week's hills to the other runs", () => {
+    const race = { name: "r", day: TODAY + 150, expectedHours: 6 };
+    const hilly = generatePlan(hist, schedule, race, TODAY, OPTIONS);
+    const flat = generatePlan(hist, { ...schedule, flatIntervalsFor: () => true }, race, TODAY, OPTIONS);
+    const qs = flat.weeks.flatMap((w) => w.sessions).filter((x) => x.kind === "quality");
+    expect(qs.length).toBeGreaterThan(0);
+    for (const q of qs) expect([q.flat, q.climbM, q.descentM, q.steepDescentM]).toEqual([true, 0, 0, 0]);
+    expect(hilly.weeks.flatMap((w) => w.sessions).some((x) => x.kind === "quality" && x.climbM > 0)).toBe(true);
+    const otherClimb = (p: typeof flat) => p.weeks[0].sessions.filter((x) => x.kind !== "quality").reduce((a, x) => a + x.climbM, 0);
+    expect(otherClimb(flat)).toBeGreaterThanOrEqual(otherClimb(hilly));
   });
 
   it("keeps this week's strength days when re-planned mid-week", () => {

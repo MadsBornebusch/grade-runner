@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PLAN_SETTINGS, type PlanSettings } from "../storage/planSettings";
 import { dayNumberOf, type DatedHistoryRun } from "./historyFromRuns";
-import { hikeHillRuns, needsReplan, planFromSettings, planInputsKey, scheduleFromSettings } from "./planFromSettings";
+import { hikeHillRuns, needsReplan, sessionPinsAt, stickyAt, planFromSettings, planInputsKey, scheduleFromSettings } from "./planFromSettings";
 import { mondayOf } from "./planGenerator";
 
 const today = dayNumberOf("2026-10-21"); // a Wednesday
@@ -83,5 +83,18 @@ describe("needsReplan", () => {
     const withRace = { ...snapshot, plan: { status: "ok", weeks: [raceWeek] } as never };
     expect(needsReplan(withRace, today + 1, key)).toBe(false);
     expect(needsReplan(withRace, today + 2, key)).toBe(true);
+  });
+});
+
+describe("session moves", () => {
+  it("hold from their week until a later one, null back to automatic", () => {
+    const byMonday = { "2026-01-05": 2, "2026-01-19": null };
+    expect(stickyAt(byMonday, dayNumberOf("2025-12-29"))).toBeUndefined();
+    expect(stickyAt(byMonday, dayNumberOf("2026-01-05"))).toBe(2);
+    expect(stickyAt(byMonday, dayNumberOf("2026-01-12"))).toBe(2);
+    expect(stickyAt(byMonday, dayNumberOf("2026-01-19"))).toBeNull();
+    const settings = { sessionMoves: { quality: byMonday, hike: { "2026-01-12": 4 } } };
+    expect(sessionPinsAt(settings, dayNumberOf("2026-01-12"))).toEqual({ quality: 2, hike: 4 });
+    expect(sessionPinsAt(settings, dayNumberOf("2026-01-26"))).toEqual({ hike: 4 });
   });
 });

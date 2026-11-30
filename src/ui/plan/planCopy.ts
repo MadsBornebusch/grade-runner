@@ -36,11 +36,12 @@ export const KIND_TITLE: Record<SessionKind, string> = {
 
 /** Threshold runs with this much climb are uphill intervals. */
 export const UPHILL_REPS_MIN_CLIMB_M = 50;
-const uphillReps = (s: PlannedSession) => s.kind === "quality" && !!s.reps && s.climbM >= UPHILL_REPS_MIN_CLIMB_M;
+const uphillReps = (s: PlannedSession) => s.kind === "quality" && !!s.reps && !s.flat && s.climbM >= UPHILL_REPS_MIN_CLIMB_M;
 
-/** The session's name: KIND_TITLE, except a threshold run with hills and an easy run with hill sprints. */
+/** The session's name: KIND_TITLE, except threshold runs set uphill or
+ * flat and an easy run with hill sprints. */
 export const sessionTitle = (s: PlannedSession) =>
-  uphillReps(s) ? "Uphill intervals" : s.kind === "easy" && s.hillSprints ? `${KIND_TITLE.easy} + hill sprints` : KIND_TITLE[s.kind];
+  uphillReps(s) ? "Uphill intervals" : s.kind === "quality" && s.flat ? "Flat intervals" : s.kind === "easy" && s.hillSprints ? `${KIND_TITLE.easy} + hill sprints` : KIND_TITLE[s.kind];
 
 /** "5 × 3 min uphill", or null for a session without reps. */
 export function repsLine(s: PlannedSession): string | null {
@@ -161,7 +162,8 @@ export function howToRun(s: PlannedSession, raceName: string, strengthCounts: bo
         );
       }
       if (s.reps && s.repMinutes) {
-        return `Warm up easy, then ${s.reps} × ${s.repMinutes} min comfortably hard${range}, around your 1-hour race effort, with 2 min easy jogging between. Easy to finish.`;
+        const where = s.flat ? " A track or any flat stretch works." : "";
+        return `Warm up easy, then ${s.reps} × ${s.repMinutes} min comfortably hard${range}, around your 1-hour race effort, with 2 min easy jogging between. Easy to finish.${where}`;
       }
       // About half the run at threshold, 10-30 min, inside a warm-up and
       // an easy finish.

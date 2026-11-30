@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Info } from "@phosphor-icons/react";
+import { MoveSessionSheet, type SessionMove } from "./MoveSessionSheet";
 import { DoneRunLine } from "./DoneRunLine";
 import type { StrengthDone } from "../../plan/strengthDone";
 import type { DatedHistoryRun } from "../../plan/historyFromRuns";
@@ -20,11 +22,17 @@ interface SessionSheetProps {
   /** Strength and hikes: done by hand or from Strava; null otherwise. */
   done: StrengthDone | null;
   onToggleDone: () => void;
-  onMoveLongRun?: () => void;
+  /** Moving the session to another day (sessionMoves.ts, or the long run's). */
+  move?: SessionMove;
+  /** Intervals: uphill or flat, from this week on. */
+  terrain?: { flat: boolean; onChange: (flat: boolean) => void };
+  today: number;
   onClose: () => void;
 }
 
-export function SessionSheet({ session: s, runs, raceName, raceGPerH, strengthCounts, targets, bodyMassKg, done, onToggleDone, onMoveLongRun, onClose }: SessionSheetProps) {
+export function SessionSheet({ session: s, runs, raceName, raceGPerH, strengthCounts, targets, bodyMassKg, done, onToggleDone, move, terrain, today, onClose }: SessionSheetProps) {
+  const [moving, setMoving] = useState(false);
+  if (moving && move) return <MoveSessionSheet move={move} today={today} onClose={() => setMoving(false)} />;
   const isRun = s.kind !== "strength" && s.kind !== "race" && s.kind !== "hike";
   const ticked = s.kind === "strength" || s.kind === "hike";
   const ref = s.allowance;
@@ -76,6 +84,19 @@ export function SessionSheet({ session: s, runs, raceName, raceGPerH, strengthCo
         </dl>
       )}
 
+      {terrain && runs.length === 0 && (
+        <div className="terrain-pick">
+          <div className="choice-row" role="radiogroup" aria-label="Where">
+            {[false, true].map((flat) => (
+              <button key={String(flat)} type="button" role="radio" aria-checked={terrain.flat === flat} className={terrain.flat === flat ? "choice choice--on" : "choice"} onClick={() => terrain.onChange(flat)}>
+                {flat ? "Flat" : "Uphill"}
+              </button>
+            ))}
+          </div>
+          <p className="help">This week and every week after, until you change it.</p>
+        </div>
+      )}
+
       {runs.length > 0 ? (
         <div className="done-block">
           <h3>Done</h3>
@@ -114,9 +135,9 @@ export function SessionSheet({ session: s, runs, raceName, raceGPerH, strengthCo
             {done ? "Mark not done" : "Did it"}
           </button>
         )}
-        {onMoveLongRun && (
-          <button type="button" className="button-ghost" onClick={onMoveLongRun}>
-            Move long run
+        {move && runs.length === 0 && (
+          <button type="button" className="button-ghost" onClick={() => setMoving(true)}>
+            {s.kind === "long" ? "Move long run" : "Move to another day"}
           </button>
         )}
       </div>

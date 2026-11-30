@@ -5,7 +5,7 @@ import { expectedHoursOf, type PlanSettings } from "../storage/planSettings";
 import { dayNumberOf, planOptionsFromHistory, usesGenericPlanOptions, type DatedHistoryRun } from "./historyFromRuns";
 import { strengthRampLevel } from "./strengthRamp";
 import type { GuardRun } from "./sessionGuard";
-import { generatePlan, mondayOf, type HistoryRun, suggestLongRunMaxMinutes, type Plan, type SessionKind, type WeeklySchedule } from "./planGenerator";
+import { generatePlan, mondayOf, MOVABLE_SESSIONS, type HistoryRun, type SessionPins, suggestLongRunMaxMinutes, type Plan, type SessionKind, type WeeklySchedule } from "./planGenerator";
 
 export interface PlanSnapshot {
   version: 1;
@@ -44,8 +44,8 @@ export function planInputsKey(settings: PlanSettings, carbs: CarbInputs): string
   // The leading version bumps when the generator's output changes shape,
   // so stored snapshots regenerate.
   return JSON.stringify([
-    22, race.courseId, race.date, race.descentM, race.steepDescentM, race.distanceKm, race.expectedHoursOverride && roundedExpectedHours(race.expectedHoursOverride),
-    settings.schedule, settings.longRunMoves, carbs.raceGPerH, settings.carbsStartGPerH, settings.strengthStartedOn, settings.pastGoalRaces,
+    23, race.courseId, race.date, race.descentM, race.steepDescentM, race.distanceKm, race.expectedHoursOverride && roundedExpectedHours(race.expectedHoursOverride),
+    settings.schedule, settings.longRunMoves, settings.sessionMoves, settings.flatIntervals, carbs.raceGPerH, settings.carbsStartGPerH, settings.strengthStartedOn, settings.pastGoalRaces,
   ]);
 }
 
@@ -98,7 +98,27 @@ export function scheduleFromSettings(settings: PlanSettings, expectedHours: numb
     longRunMaxMinutes: Math.min(s.weeklyMinutes, s.longRunMaxMinutes ?? suggestLongRunMaxMinutes(expectedHours, s.weeklyMinutes)),
     longRunWeekEvery: s.longRunWeekEvery,
     longRunWeekdayByWeek: new Map(Object.entries(settings.longRunMoves).map(([monday, weekday]) => [dayNumberOf(monday), weekday])),
+    sessionDaysFor: (monday) => sessionPinsAt(settings, monday),
+    flatIntervalsFor: (monday) => stickyAt(settings.flatIntervals, monday) ?? false,
   };
+}
+
+/** A setting that holds from its week on: the entry of the latest Monday
+ * (YYYY-MM-DD) at or before `monday`'s. */
+export function stickyAt<T>(byMonday: Record<string, T>, monday: number): T | undefined {
+  let best: string | undefined;
+  for (const k of Object.keys(byMonday)) if (dayNumberOf(k) <= monday && (best === undefined || k > best)) best = k;
+  return best === undefined ? undefined : byMonday[best];
+}
+
+/** The week's pinned session days (PlanSettings.sessionMoves). */
+export function sessionPinsAt(settings: Pick<PlanSettings, "sessionMoves">, monday: number): SessionPins {
+  const pins: SessionPins = {};
+  for (const k of MOVABLE_SESSIONS) {
+    const wd = stickyAt(settings.sessionMoves[k] ?? {}, monday);
+    if (wd !== undefined && wd !== null) pins[k] = wd;
+  }
+  return pins;
 }
 
 /** Strava hikes as climb-and-descent-only entries for the generator's

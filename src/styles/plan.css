@@ -2386,3 +2386,13 @@ a.button-ghost {
 .race-hero__progress:hover {
   background: rgba(255, 255, 255, 0.22);
 }
+
+/* Intervals: uphill or flat, in the session sheet. */
+.terrain-pick {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.terrain-pick .help {
+  margin: 0;
+}

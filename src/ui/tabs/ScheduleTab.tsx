@@ -6,6 +6,8 @@ import { mondayOf, type PlannedSession } from "../../plan/planGenerator";
 import { expectedHoursOf, planSettingsStore } from "../../storage/planSettings";
 import type { FormInputs } from "../formInputs";
 import { MoveLongRunSheet } from "../plan/MoveLongRunSheet";
+import { longRunMove, sessionControls } from "../plan/sessionMoves";
+import { sessionPinsAt } from "../../plan/planFromSettings";
 import { PlanEmptyState } from "../plan/PlanEmptyState";
 import { weeksWithLog } from "../../plan/planLog";
 import { planLogStore } from "../../storage/planLog";
@@ -45,6 +47,7 @@ export function ScheduleTab({ plan, formInputs, rest, navigate }: ScheduleTabPro
         <h1 className="screen-title">Your week</h1>
         <ScheduleEditor
           schedule={settings.schedule}
+          pins={sessionPinsAt(settings, mondayOf(plan.today))}
           expectedHours={hours}
           onSave={(schedule) => {
             planSettingsStore.set((s) => ({ ...s, schedule }));
@@ -122,6 +125,8 @@ export function ScheduleTab({ plan, formInputs, rest, navigate }: ScheduleTabPro
     setOpenSession(null);
   };
 
+  // The open session as the latest plan has it (a terrain switch re-plans).
+  const shown = openSession && (week.sessions.find((x) => x.day === openSession.day && x.kind === openSession.kind) ?? openSession);
   return (
     <>
       {p.status === "recovering" && (
@@ -150,9 +155,9 @@ export function ScheduleTab({ plan, formInputs, rest, navigate }: ScheduleTabPro
         onAllWeeks={() => navigate("schedule", "plan")}
         onProgress={() => navigate("schedule", "progress")}
       />
-      {openSession && (
+      {shown && (
         <SessionSheet
-          session={openSession}
+          session={shown}
           runs={openSession.kind === "strength" ? [] : history.filter((r) => r.day === openSession.day)}
           raceName={race!.name}
           raceGPerH={formInputs.intakeGPerH}
@@ -161,7 +166,10 @@ export function ScheduleTab({ plan, formInputs, rest, navigate }: ScheduleTabPro
           bodyMassKg={formInputs.bodyMassKg}
           done={doneOf(openSession)}
           onToggleDone={() => toggleSessionDone(openSession, doneOf(openSession), plan.today)}
-          onMoveLongRun={openSession.kind === "long" && canMove ? () => setMoving(weekdayOf(openSession.day)) : undefined}
+          today={plan.today}
+          {...(openSession.kind === "long"
+            ? { move: canMove && openSession.day >= plan.today ? longRunMove(week.start, weekdayOf(openSession.day), moveLongRun) : undefined }
+            : sessionControls(shown, weeks, plan.today, () => setOpenSession(null)))}
           onClose={() => setOpenSession(null)}
         />
       )}

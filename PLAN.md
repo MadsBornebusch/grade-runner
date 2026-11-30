@@ -4751,6 +4751,27 @@ start at today's shown level). The cards:
   run or next to the uphill intervals. The run's time, load and hills don't change.
 - Shown as "Easy run + hill sprints", with the count on the card. Inputs key 22.
 
+### Moving the build sessions, and flat intervals (built 2026-11-30)
+
+- **What (user request).** The intervals, the downhill run, the weighted hike and the
+  hill sprints can each be moved to a day of the athlete's own ("Move to another day" in
+  the session sheet, for sessions today or later). The intervals can be set uphill or
+  flat (a track in winter). Both hold from that week on, until changed: unlike a
+  long-run move, which is one week's. "Let the plan pick" goes back to automatic.
+- **Storage.** `PlanSettings.sessionMoves` (kind -> Monday -> weekday or null) and
+  `flatIntervals` (Monday -> flat); a week takes the latest entry at or before its Monday
+  (`stickyAt`). Setting one drops the entries of later weeks.
+- **Run days (`pinRunDays`).** A pinned weekday that isn't a run day takes the place of
+  the nearest unpinned run day (the later on a tie), in every week including the current
+  one, so a re-plan after the pinned day doesn't bring the replaced day back. Pinned days
+  go first in the slot order, so a light week, which drops trailing days, keeps them. A
+  pin on the long-run day (including a long run moved there that week) is ignored.
+- **Placing.** A pinned session goes on its day even if that's the day after the long run
+  or next to strength: the athlete's call. The automatic picks keep off the other pinned
+  days where they can. Done kinds this week are still not planned again.
+- **Flat intervals.** Same reps and load, no climb, descent or steep descent; the week's
+  hills go to the other runs. Shown as "Flat intervals". Inputs key 23.
+
 ### Done against plan, and building too fast (built 2026-11-07)
 
 - **Why (user request).** See per week how much was done against what was planned, for

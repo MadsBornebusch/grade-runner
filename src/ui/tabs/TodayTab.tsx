@@ -20,6 +20,7 @@ import { loadTrend, predictionDelta } from "../plan/progressCopy";
 import { RestRow, SessionCard } from "../plan/SessionCard";
 import { KIND_ICON } from "../plan/kindIcons";
 import { SessionSheet } from "../plan/SessionSheet";
+import { sessionControls } from "../plan/sessionMoves";
 import { weekProgress } from "../plan/planViewModel";
 import { PHASE_LABEL, sessionTitle, WEEKDAY_LETTER, dayLabel, dayName, formatMinutes, formatMinutesExact } from "../plan/planCopy";
 import type { TabId } from "../useHashRoute";
@@ -80,6 +81,8 @@ export function TodayTab({ plan, formInputs, navigate }: TodayTabProps) {
   const history = plan.history;
   const weeks = shownWeeks ?? plan.snapshot.plan.weeks;
   const all = weeks.flatMap((w) => w.sessions);
+  // The open session as the latest plan has it (a terrain switch re-plans).
+  const shown = openSession && (all.find((x) => x.day === openSession.day && x.kind === openSession.kind) ?? openSession);
   const week = weeks.find((w) => w.start === mondayOf(today));
   const todays = all.filter((s) => s.day === today).sort((a, b) => Number(a.kind === "strength") - Number(b.kind === "strength"));
   const match = matchDay(today, all, history, today);
@@ -194,9 +197,9 @@ export function TodayTab({ plan, formInputs, navigate }: TodayTabProps) {
         </section>
       )}
 
-      {openSession && (
+      {shown && (
         <SessionSheet
-          session={openSession}
+          session={shown}
           runs={openSession.kind === "strength" ? [] : history.filter((r) => r.day === openSession.day)}
           raceName={race?.name ?? "Race"}
           raceGPerH={formInputs.intakeGPerH}
@@ -205,6 +208,8 @@ export function TodayTab({ plan, formInputs, navigate }: TodayTabProps) {
           bodyMassKg={formInputs.bodyMassKg}
           done={doneOf(openSession)}
           onToggleDone={() => toggleSessionDone(openSession, doneOf(openSession), today)}
+          today={today}
+          {...sessionControls(shown, weeks, today, () => setOpenSession(null))}
           onClose={() => setOpenSession(null)}
         />
       )}

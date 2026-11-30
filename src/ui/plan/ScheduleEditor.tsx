@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Lightbulb, Minus, Plus } from "@phosphor-icons/react";
-import { slotsForWeek, suggestLongRunMaxMinutes } from "../../plan/planGenerator";
+import { slotsForWeek, suggestLongRunMaxMinutes, type SessionPins } from "../../plan/planGenerator";
 import type { ScheduleSettings } from "../../storage/planSettings";
 import { WEEKDAY_LETTER, WEEKDAY_LONG, formatMinutes } from "./planCopy";
 
@@ -12,6 +12,8 @@ interface ScheduleEditorProps {
   onSave: (schedule: ScheduleSettings) => void;
   onCancel?: () => void;
   saveLabel?: string;
+  /** This week's moved sessions, for the run-day preview. */
+  pins?: SessionPins;
 }
 
 function Stepper({ value, onChange, step, min, max, label }: { value: number; onChange: (v: number) => void; step: number; min: number; max: number; label: string }) {
@@ -30,12 +32,12 @@ function Stepper({ value, onChange, step, min, max, label }: { value: number; on
   );
 }
 
-export function ScheduleEditor({ schedule, expectedHours, onSave, onCancel, saveLabel = "Save and re-plan" }: ScheduleEditorProps) {
+export function ScheduleEditor({ schedule, expectedHours, onSave, onCancel, saveLabel = "Save and re-plan", pins }: ScheduleEditorProps) {
   const [s, setS] = useState(schedule);
   const suggested = expectedHours ? suggestLongRunMaxMinutes(expectedHours, s.weeklyMinutes) : null;
   const longMax = Math.min(s.weeklyMinutes, s.longRunMaxMinutes ?? suggested ?? 150);
   const preview = slotsForWeek(
-    { weeklyMinutes: s.weeklyMinutes, longRunWeekday: s.longRunWeekday, longRunMaxMinutes: longMax, runsPerWeek: s.runsPerWeek },
+    { weeklyMinutes: s.weeklyMinutes, longRunWeekday: s.longRunWeekday, longRunMaxMinutes: longMax, runsPerWeek: s.runsPerWeek, sessionDaysFor: () => pins ?? {} },
     0,
     false,
   ).slots.map((slot) => slot.weekday).sort((a, b) => a - b);

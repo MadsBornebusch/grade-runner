@@ -60,6 +60,34 @@ export interface WeeklySchedule {
   normalLongRunShare?: number;
   /** Runs per week including the long run. */
   runsPerWeek?: number;
+  /** The athlete's days for the build sessions, by week (Monday's day
+   * number): a pinned day becomes a run day if it isn't one. */
+  sessionDaysFor?: (weekStart: number) => SessionPins;
+  /** Intervals on the flat (a track) rather than uphill, by week. */
+  flatIntervalsFor?: (weekStart: number) => boolean;
+}
+
+/** Sessions the athlete can move to a day of their own (user request,
+ * 2026-11-30), in the order they claim a day. */
+export const MOVABLE_SESSIONS = ["quality", "descent", "hike", "hillSprints"] as const;
+export type MovableSession = (typeof MOVABLE_SESSIONS)[number];
+export type SessionPins = Partial<Record<MovableSession, number>>;
+
+/**
+ * The other run days with the pinned ones swapped in: a pinned weekday
+ * that isn't a run day takes the place of the nearest unpinned one (the
+ * later on a tie). A pin on the long-run day is ignored. Pinned days come
+ * first, so a light week, which drops trailing days, keeps them.
+ */
+export function pinRunDays(others: number[], longDay: number, pins: SessionPins): number[] {
+  const wanted = [...new Set(MOVABLE_SESSIONS.map((k) => pins[k]).filter((wd): wd is number => wd !== undefined && wd !== longDay))];
+  const days = [...others];
+  for (const wd of wanted) {
+    if (days.includes(wd)) continue;
+    const free = days.filter((d) => !wanted.includes(d)).sort((a, b) => Math.abs(a - wd) - Math.abs(b - wd) || b - a);
+    if (free.length) days[days.indexOf(free[0])] = wd;
+  }
+  return [...wanted.filter((wd) => days.includes(wd)), ...days.filter((d) => !wanted.includes(d))];
 }
 
 /** Assumption: the other runs are at most this long, so the week's volume
@@ -87,7 +115,7 @@ export function slotsForWeek(schedule: WeeklySchedule, weekStart: number, longRu
   const longDay = schedule.longRunWeekdayByWeek?.get(weekStart) ?? schedule.longRunWeekday;
   const runs = schedule.runsPerWeek ?? 4;
   const longMinutes = longRunWeek || (schedule.longRunWeekEvery ?? 2) === 1 ? schedule.longRunMaxMinutes : normalLongRunMinutes(schedule);
-  const others = spreadDays(longDay, runs - 1);
+  const others = pinRunDays(spreadDays(longDay, runs - 1), longDay, schedule.sessionDaysFor?.(weekStart) ?? {});
   return {
     longRunWeekday: longDay,
     slots: [{ weekday: longDay, minutes: longMinutes }, ...others.map((weekday) => ({ weekday, minutes: MAX_OTHER_RUN_MINUTES }))],
@@ -207,6 +235,8 @@ export interface PlannedSession {
   packPct?: number;
   /** Easy runs in base: short hill sprints at the end, this many. */
   hillSprints?: number;
+  /** Threshold runs on the flat (a track), with no climb. */
+  flat?: boolean;
   /** Threshold runs: the reps (uphill where the week's hills allow). */
   reps?: number;
   repMinutes?: number;
@@ -672,6 +702,7 @@ export function generatePlan(
       longRunCapMinutes: schedule.longRunMaxMinutes, cappedDays, steadyDays, weeksToRace,
       raceEffortShare: raceEffortShare(weeksToRace, taper.length + specificWeeks),
       strengthLevel: (options.strengthLevel ?? 0) + w, planWeek: (options.weeksSinceStart ?? 0) + w, restUntil,
+      pins: schedule.sessionDaysFor?.(start) ?? {}, flatIntervals: schedule.flatIntervalsFor?.(start) ?? false,
     });
     const plannedMech = sessions.reduce((s, x) => s + x.mechanical, 0);
     const plannedMin = sessions
@@ -793,6 +824,9 @@ interface WeekState {
   planWeek: number;
   /** Nothing before this day: the days off after a race. */
   restUntil: number;
+  /** WeeklySchedule.sessionDaysFor and flatIntervalsFor, this week's. */
+  pins: SessionPins;
+  flatIntervals: boolean;
 }
 
 /** Assumption: weekly descent and steep descent grow at most 10% a week
@@ -961,24 +995,45 @@ function planWeek(
     // (time on feet, easy breathing, so easy density), preferably not the
     // day before or after the long run, then not on a strength day. A week short of runs drops the hike first,
     // then the descent. One already run this week isn't planned again.
+    // A session the athlete pinned to a day (state.pins) goes there, even
+    // the day after the long run: their call. The others keep off the
+    // pinned days where they can.
     const afterLong = new Set([start + longRunWeekday + 1, (state.prevLongDay ?? -Infinity) + 1]);
     const afterStrength = new Set(strengthSessions.map((x) => x.day + 1));
     const easy = runs.filter((r) => r.kind === "easy").sort((a, b) => b.minutes - a.minutes);
+    const wants: MovableSession[] = [
+      ...(state.doneKinds.has("quality") ? [] : ["quality" as const]),
+      ...(phase === "specific" && !state.doneKinds.has("descent") ? ["descent" as const] : []),
+      ...(hikeWeek && !state.doneKinds.has("hike") ? ["hike" as const] : []),
+      ...(phase === "base" ? ["hillSprints" as const] : []),
+    ];
+    const reserved = new Set(wants.map((k) => state.pins[k]).filter((wd) => wd !== undefined).map((wd) => start + wd!));
+    const isOpen = (r: PlannedSession) => r.kind === "easy" && !r.hillSprints;
+    const pinned = (k: MovableSession, ok: (r: PlannedSession) => boolean = () => true) => {
+      const wd = state.pins[k];
+      return wd === undefined ? undefined : easy.find((r) => r.day === start + wd && isOpen(r) && ok(r));
+    };
+    const auto = (list: PlannedSession[], choose: (l: PlannedSession[]) => PlannedSession | undefined) =>
+      choose(list.filter((r) => isOpen(r) && !reserved.has(r.day))) ?? choose(list.filter(isOpen));
     const qualityOk = easy.filter((r) => !afterLong.has(r.day));
-    const quality = state.doneKinds.has("quality") ? undefined : (qualityOk.find((r) => !afterStrength.has(r.day)) ?? qualityOk[0]);
+    const quality = wants.includes("quality") ? (pinned("quality") ?? auto(qualityOk, (l) => l.find((r) => !afterStrength.has(r.day)) ?? l[0])) : undefined;
     if (quality) {
       quality.kind = "quality";
       quality.mechanical = (quality.minutes / 60) * o.maxDensity;
       Object.assign(quality, thresholdReps(quality.minutes, state.weeksToRace));
+      if (state.flatIntervals) quality.flat = true;
     }
-    const descent = phase === "specific" && !state.doneKinds.has("descent") ? easy.find((r) => r !== quality) : undefined;
+    const descent = wants.includes("descent") ? (pinned("descent") ?? auto(easy, (l) => l[0])) : undefined;
     if (descent) descent.kind = "descent";
-    if (hikeWeek && !state.doneKinds.has("hike")) {
-      const left = easy.filter((r) => r !== quality && r !== descent);
+    if (wants.includes("hike")) {
       const strengthDays = new Set(strengthSessions.map((x) => x.day));
       const nearLong = new Set([state.nextLongDay - 1, start + longRunWeekday - 1, ...afterLong]);
-      const awayFromLong = left.filter((r) => !nearLong.has(r.day));
-      const hike = awayFromLong.find((r) => !strengthDays.has(r.day)) ?? awayFromLong[0] ?? left.find((r) => !strengthDays.has(r.day)) ?? left[0];
+      const hike =
+        pinned("hike") ??
+        auto(easy, (left) => {
+          const awayFromLong = left.filter((r) => !nearLong.has(r.day));
+          return awayFromLong.find((r) => !strengthDays.has(r.day)) ?? awayFromLong[0] ?? left.find((r) => !strengthDays.has(r.day)) ?? left[0];
+        });
       if (hike) {
         hike.kind = "hike";
         hike.packPct = hikePackPct(state.weeksToRace);
@@ -987,10 +1042,10 @@ function planWeek(
     }
     // Base: hill sprints at the end of one easy run, preferably not next
     // to the uphill intervals or the day before the long run.
-    if (phase === "base") {
-      const left = easy.filter((r) => r.kind === "easy" && r.minutes >= HILL_SPRINT_MIN_RUN_MINUTES);
+    if (wants.includes("hillSprints")) {
+      const long = (r: PlannedSession) => r.minutes >= HILL_SPRINT_MIN_RUN_MINUTES;
       const nearHard = new Set([state.nextLongDay - 1, start + longRunWeekday - 1, ...(quality ? [quality.day - 1, quality.day + 1] : [])]);
-      const sprints = left.find((r) => !nearHard.has(r.day)) ?? left[0];
+      const sprints = pinned("hillSprints", long) ?? auto(easy.filter(long), (l) => l.find((r) => !nearHard.has(r.day)) ?? l[0]);
       if (sprints) sprints.hillSprints = hillSprintCount(state.planWeek);
     }
   }
@@ -1033,6 +1088,8 @@ function planWeek(
   for (const r of order) {
     const hours = r.minutes / 60;
     const allow = allowOn(r.day);
+    // Flat intervals (a track): no hills.
+    if (r.flat) continue;
     if (r.kind === "hike") {
       // Climb first, topped up from what the other runs left; outdoors you
       // run back down, as far as the descent limits allow (the rest on a

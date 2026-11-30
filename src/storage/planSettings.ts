@@ -1,6 +1,7 @@
 // The athlete's plan inputs (PLAN.md §15 stage 4 UI): goal race, weekly
 // schedule, per-week long-run moves and strength ticks. Browser-only for
 // now, like the run library.
+import type { MovableSession } from "../plan/planGenerator";
 import { createLocalStore } from "./localStore";
 
 export interface GoalRaceSettings {
@@ -43,6 +44,12 @@ export interface PlanSettings {
   schedule: ScheduleSettings;
   /** Per-week long-run moves: Monday (YYYY-MM-DD) -> weekday. */
   longRunMoves: Record<string, number>;
+  /** The build sessions' days, from a week on (until a later entry):
+   * Monday (YYYY-MM-DD) -> weekday, or null for back to automatic. */
+  sessionMoves: Partial<Record<MovableSession, Record<string, number | null>>>;
+  /** Intervals on the flat rather than uphill, from a week on: Monday
+   * (YYYY-MM-DD) -> flat. */
+  flatIntervals: Record<string, boolean>;
   /** Strength sessions ticked done, by day (YYYY-MM-DD). */
   strengthDone: Record<string, true>;
   /** Strength activities logged on Strava, by local day (YYYY-MM-DD) ->
@@ -80,6 +87,8 @@ export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   goalRace: null,
   schedule: DEFAULT_SCHEDULE,
   longRunMoves: {},
+  sessionMoves: {},
+  flatIntervals: {},
   strengthDone: {},
   strengthFromStrava: {},
   hikeDone: {},
