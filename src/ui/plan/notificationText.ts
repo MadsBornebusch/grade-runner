@@ -14,7 +14,8 @@ export interface DayNotification {
 
 /** Null on a rest day. */
 export function dayNotification(sessions: PlannedSession[], targets: IntensityTargets, raceName: string): DayNotification | null {
-  if (sessions.some((s) => s.kind === "race")) return { title: `Race day: ${raceName}`, body: "Good luck! Your race plan is in the app." };
+  const race = sessions.find((s) => s.kind === "race");
+  if (race) return { title: `Race day: ${race.raceName ?? raceName}`, body: race.bRace ? "Good luck! Practise your race fuelling." : "Good luck! Your race plan is in the app." };
   const run = sessions.find((s) => s.kind !== "strength");
   const strength = sessions.find((s) => s.kind === "strength");
   if (!run && !strength) return null;

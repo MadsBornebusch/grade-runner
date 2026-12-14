@@ -1,6 +1,6 @@
 import type { DatedHistoryRun } from "../../plan/historyFromRuns";
 import type { Plan, PlannedSession, PlanWeek } from "../../plan/planGenerator";
-import { formatMinutes, shortDate } from "./planCopy";
+import { formatMinutes, raceConflictText, shortDate } from "./planCopy";
 
 /** Minutes run so far in the week, and the week's planned total (in the
  * current week: what was run before today plus what's planned from today).
@@ -24,8 +24,8 @@ export interface PlanWarning {
 
 /** Warning cards from the plan's structured fields (UX spec §4.4), never
  * from the generator's English notes. */
-export function planWarnings(plan: Plan, expectedHours: number, generic: boolean, raceLabel: (day: number) => string): PlanWarning[] {
-  const out: PlanWarning[] = [];
+export function planWarnings(plan: Plan, expectedHours: number, generic: boolean, raceLabel: (day: number) => string, goalName: string): PlanWarning[] {
+  const out: PlanWarning[] = (plan.raceConflicts ?? []).map((c) => ({ text: raceConflictText(c, goalName) }));
   const longest = Math.max(0, ...plan.weeks.flatMap((w) => w.sessions.filter((s) => s.kind === "long").map((s) => s.minutes)));
   const building = plan.weeks.some((w) => w.phase === "base" || w.phase === "specific" || w.phase === "deload");
   if (!building && plan.weeks.length > 0) {

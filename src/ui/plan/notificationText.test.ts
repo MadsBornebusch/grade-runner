@@ -80,3 +80,12 @@ describe("notification schedule", () => {
     expect(notificationSchedule(sessions, [{ day: today }], today, t, "R")[dateOfDayNumber(today)]).toBeUndefined();
   });
 });
+
+describe("B races", () => {
+  it("are named on race day, without the goal race's plan", () => {
+    const n = dayNotification([s(10, "race", 300, { raceName: "Spring race", bRace: true })], t, "Goal");
+    expect(n).toEqual({ title: "Race day: Spring race", body: "Good luck! Practise your race fuelling." });
+    expect(sessionTitle(s(10, "race", 300, { raceName: "Spring race", bRace: true }))).toBe("Spring race");
+    expect(howToRun(s(10, "race", 300, { raceName: "Spring race", bRace: true }), "Goal", false, t)).toContain("build to Goal");
+  });
+});

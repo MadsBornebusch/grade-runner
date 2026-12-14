@@ -26,6 +26,18 @@ export interface GoalRaceSettings {
   predictionKey?: string;
 }
 
+/** A B race: one that matters but isn't the goal. The plan tapers for it
+ * and recovers from it by its length (planGenerator.ts bRaceWeeks). */
+export interface BRaceSettings {
+  id: string;
+  name: string;
+  /** Local date, YYYY-MM-DD. */
+  date: string;
+  expectedHours: number;
+  distanceKm: number | null;
+  descentM: number | null;
+}
+
 export interface ScheduleSettings {
   weeklyMinutes: number;
   runsPerWeek: number;
@@ -41,6 +53,8 @@ export interface ScheduleSettings {
 export interface PlanSettings {
   version: 1;
   goalRace: GoalRaceSettings | null;
+  /** B races, in any order. */
+  bRaces: BRaceSettings[];
   schedule: ScheduleSettings;
   /** Per-week long-run moves: Monday (YYYY-MM-DD) -> weekday. */
   longRunMoves: Record<string, number>;
@@ -85,6 +99,7 @@ export const DEFAULT_SCHEDULE: ScheduleSettings = {
 export const DEFAULT_PLAN_SETTINGS: PlanSettings = {
   version: 1,
   goalRace: null,
+  bRaces: [],
   schedule: DEFAULT_SCHEDULE,
   longRunMoves: {},
   sessionMoves: {},

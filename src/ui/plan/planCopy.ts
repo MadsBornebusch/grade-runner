@@ -1,6 +1,6 @@
 // Plain-language copy for the plan (UX spec §4). The UI never shows the
 // model's words: "chronic", "load", "mechanical", "guard".
-import type { Phase, PlannedSession, SessionKind } from "../../plan/planGenerator";
+import type { Phase, PlannedSession, RaceConflict, SessionKind } from "../../plan/planGenerator";
 import { dateOfDayNumber } from "../../plan/historyFromRuns";
 import { raceEffortBand, type HrRange, type IntensityTargets } from "./intensity";
 
@@ -41,7 +41,7 @@ const uphillReps = (s: PlannedSession) => s.kind === "quality" && !!s.reps && !s
 /** The session's name: KIND_TITLE, except threshold runs set uphill or
  * flat and an easy run with hill sprints. */
 export const sessionTitle = (s: PlannedSession) =>
-  uphillReps(s) ? "Uphill intervals" : s.kind === "quality" && s.flat ? "Flat intervals" : s.kind === "easy" && s.hillSprints ? `${KIND_TITLE.easy} + hill sprints` : KIND_TITLE[s.kind];
+  s.kind === "race" && s.raceName ? s.raceName : uphillReps(s) ? "Uphill intervals" : s.kind === "quality" && s.flat ? "Flat intervals" : s.kind === "easy" && s.hillSprints ? `${KIND_TITLE.easy} + hill sprints` : KIND_TITLE[s.kind];
 
 /** "5 × 3 min uphill", or null for a session without reps. */
 export function repsLine(s: PlannedSession): string | null {
@@ -192,7 +192,9 @@ export function howToRun(s: PlannedSession, raceName: string, strengthCounts: bo
     case "strength":
       return `${Math.round(s.minutes)} min legs and core. ${strengthCounts ? "Counted in your hours." : "Not counted in your running hours."}`;
     case "race":
-      return `${raceName}. See your race plan.`;
+      return s.bRace
+        ? `${s.raceName}, a B race: race it, and practise your fuelling. Days off and easy running follow, then the build to ${raceName} picks up again.`
+        : `${s.raceName ?? raceName}. See your race plan.`;
   }
 }
 
@@ -241,3 +243,20 @@ export function climbDescentText(climbM: number, descentM: number): string {
 }
 
 export const dayLabel = (day: number) => `${dayName(day)} ${shortDate(day)}`;
+
+/** Why a B race doesn't fit as asked (planGenerator.ts RaceConflict). */
+export function raceConflictText(c: RaceConflict, goalName: string): string {
+  const name = `${c.name} (${shortDate(c.day)})`;
+  switch (c.issue) {
+    case "inGoalTaper":
+      return `${name} falls in the taper for ${goalName}, so it isn't in your plan. Run it easy, or skip it.`;
+    case "afterGoal":
+      return `${name} is after ${goalName}, so it isn't in this plan.`;
+    case "intoGoalTaper":
+      return `${name} is too close to ${goalName}: you'd still be recovering when the taper starts, with no build in between. Consider running it easy, as a training run.`;
+    case "littleBuild":
+      return `${name} leaves only ${c.buildWeeks} build week${c.buildWeeks === 1 ? "" : "s"} between recovering from it and the taper for ${goalName}.`;
+    case "overlap":
+      return `${name} is too soon after ${c.other}: its taper starts before you've recovered.`;
+  }
+}

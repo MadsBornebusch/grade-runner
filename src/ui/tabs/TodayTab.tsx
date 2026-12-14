@@ -128,8 +128,8 @@ export function TodayTab({ plan, formInputs, navigate }: TodayTabProps) {
           s.kind === "race" ? (
             <button key="race" type="button" className="race-hero race-hero--today" onClick={() => navigate("race")}>
               <span className="overline race-hero__date">Race day</span>
-              <h2>{race?.name}</h2>
-              <span>Good luck! See your race plan.</span>
+              <h2>{s.raceName ?? race?.name}</h2>
+              <span>{s.bRace ? "Good luck! Practise your race fuelling." : "Good luck! See your race plan."}</span>
             </button>
           ) : (
             <SessionCard

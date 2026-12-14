@@ -46,6 +46,19 @@ describe("planFromSettings", () => {
     expect(before.some((s) => s.flat)).toBe(false);
   });
 
+  it("plans B races from the settings, and flags one that doesn't fit", () => {
+    const bRaces = [
+      { id: "b1", name: "Spring race", date: "2027-02-27", expectedHours: 5, distanceKm: 50, descentM: null },
+      { id: "b2", name: "Late race", date: "2027-05-22", expectedHours: 3, distanceKm: null, descentM: null },
+    ];
+    const out = planFromSettings(history, { ...settings, bRaces }, today, carbs);
+    if (!("snapshot" in out)) throw new Error("no plan");
+    const races = out.snapshot.plan.weeks.flatMap((w) => w.sessions).filter((s) => s.kind === "race");
+    expect(races.map((s) => [s.raceName, s.bRace ?? false])).toEqual([["Spring race", true], ["Test race", false]]);
+    expect(out.snapshot.plan.raceConflicts?.map((c) => [c.name, c.issue])).toEqual([["Late race", "inGoalTaper"]]);
+    expect(planInputsKey({ ...settings, bRaces }, carbs)).not.toBe(planInputsKey(settings, carbs));
+  });
+
   it("turns long-run moves into the generator's map", () => {
     const sched = scheduleFromSettings({ ...settings, longRunMoves: { "2026-10-26": 6 } }, 6);
     expect(sched.longRunWeekdayByWeek?.get(dayNumberOf("2026-10-26"))).toBe(6);

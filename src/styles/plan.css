@@ -2396,3 +2396,25 @@ a.button-ghost {
 .terrain-pick .help {
   margin: 0;
 }
+
+/* B races on the race tab. */
+.b-race__form {
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+
+.b-race__warning {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.b-race__warning svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}

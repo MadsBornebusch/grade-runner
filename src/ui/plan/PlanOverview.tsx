@@ -21,7 +21,7 @@ interface PlanOverviewProps {
 
 export function PlanOverview({ plan, raceName, raceDay, expectedHours, generic, history, runNames, today, onBack, onOpenWeek, onEditSchedule }: PlanOverviewProps) {
   const raceLabel = pastRaceLabel(history, runNames);
-  const warnings = planWarnings(plan, expectedHours, generic, raceLabel);
+  const warnings = planWarnings(plan, expectedHours, generic, raceLabel, raceName);
 
   return (
     <section className="plan-overview">

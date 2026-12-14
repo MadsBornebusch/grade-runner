@@ -42,6 +42,7 @@ import {
 } from "../formInputs";
 import { buildSolverInputs } from "../solverInputs";
 import { useFrozenMemo } from "../useFrozenMemo";
+import { BRacesCard } from "../plan/BRacesCard";
 import { GoalRaceCard } from "../plan/GoalRaceCard";
 import type { PlanState } from "../usePlan";
 import type { TabId } from "../useHashRoute";
@@ -719,6 +720,7 @@ export function RaceTab({ formInputs, setFormInputs, active, rest, navigate, pla
         <>
           <GoalRaceCard formInputs={formInputs} plan={plan} refreshKey={courseLibraryVersion} onProgress={() => navigate("race", "progress")} />
           {goalRace && (loadingOrMissing ?? pacingPlan)}
+          {goalRace && <BRacesCard plan={plan} />}
           <CourseLibraryPanel
             title={goalRace ? "Other courses" : "Your courses"}
             excludeId={goalCourseId}

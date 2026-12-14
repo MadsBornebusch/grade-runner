@@ -265,8 +265,9 @@ export interface PlannedSession {
   packPct?: number;
   /** Easy runs in base: short hill sprints at the end, this many. */
   hillSprints?: number;
-  /** Race sessions: the race's name. */
+  /** Race sessions: the race's name, and whether it's a B race. */
   raceName?: string;
+  bRace?: boolean;
   /** Threshold runs on the flat (a track), with no climb. */
   flat?: boolean;
   /** Threshold runs: the reps (uphill where the week's hills allow). */
@@ -977,7 +978,7 @@ function planWeek(
 
   const weekRace = state.raceThisWeek;
   if (phase === "race") {
-    out.push({ day: weekRace.day, kind: "race", minutes: weekRace.expectedHours * 60, distanceKm: 0, mechanical: 0, descentM: weekRace.descentM ?? 0, steepDescentM: weekRace.steepDescentM ?? 0, climbM: 0, raceName: weekRace.name });
+    out.push({ day: weekRace.day, kind: "race", minutes: weekRace.expectedHours * 60, distanceKm: 0, mechanical: 0, descentM: weekRace.descentM ?? 0, steepDescentM: weekRace.steepDescentM ?? 0, climbM: 0, raceName: weekRace.name, ...(weekRace === race ? {} : { bRace: true }) });
   }
   const weekSlots = availability.filter((s) => (phase !== "race" || start + s.weekday < weekRace.day - 1) && start + s.weekday >= state.restUntil);
   const slots = weekSlots

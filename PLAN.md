@@ -4751,6 +4751,36 @@ start at today's shown level). The cards:
   run or next to the uphill intervals. The run's time, load and hills don't change.
 - Shown as "Easy run + hill sprints", with the count on the card. Inputs key 22.
 
+### B races (built 2026-12-14)
+
+- **What (user request).** Besides the goal (A) race, any number of B races: races that
+  matter but aren't the goal. Each has a name, date and expected time (distance
+  optional); no course or prediction needed. Set on the race tab under the goal race.
+- **Taper and recovery by length, like an A race (`bRaceWeeks`).** The weeks before a B
+  race follow `taperFractions` of its expected time (3 h or more: two weeks at 70% then
+  50% of the last full week; shorter: the race week at 60%). After it: `restDaysAfter`
+  days off, then `recoveryWeeks` easy and maintenance weeks. The B race replaces that
+  week's long run; there is no running the day before it or after it that week. Deloads
+  count again from the build after it.
+- **Goal race unchanged.** The long runs' effort and hills, the strength blocks, threshold
+  rep lengths and the specific phase all still count down to the goal race. Weeks before a
+  B race's taper are the same as without it.
+- **Load.** The race's load (expected hours at the steady-block density, an assumption)
+  counts toward the chronic level after it, capped like any spike in the ledger. It never
+  counts toward the session guard: days marked as races (B races, confirmed races, goal
+  races) are races in `runReferences` whatever their size, so a 50k doesn't raise the
+  long-run limit. A past B race not yet synced still gets its days off and recovery.
+- **When it doesn't fit (`RaceConflict`), warned on the race tab and the plan overview.**
+  The goal race's taper always wins; a later B race's taper wins over an earlier one's
+  recovery.
+  - in the goal race's taper: not planned ("run it easy, or skip it");
+  - on or after the goal race: not planned;
+  - its recovery runs into the goal race's taper: planned, cut short, warned;
+  - fewer than `MIN_BUILD_WEEKS_AFTER_B` (4, an assumption: one build block) build weeks
+    between its recovery and the goal race's taper: warned;
+  - its taper starts before the B race before it has been recovered from: warned.
+- Inputs key 24.
+
 ### Moving the build sessions, and flat intervals (built 2026-11-30)
 
 - **What (user request).** The intervals, the downhill run, the weighted hike and the
