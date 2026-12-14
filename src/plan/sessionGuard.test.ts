@@ -54,3 +54,13 @@ describe("credited hill quantities", () => {
     expect(reference[3].descentM).toBeLessThan(400);
   });
 });
+
+describe("marked races", () => {
+  it("count as races whatever their size, so they don't raise the limits", () => {
+    const runs: GuardRun[] = Array.from({ length: 40 }, (_, i) => ({ day: i * 2, movingMin: i === 35 ? 100 : 60, distanceKm: 10, descentM: 100, steepDescentM: 10, climbM: 100 }));
+    expect(runReferences(runs).isRace[35]).toBe(false);
+    const marked = runReferences(runs, new Set([70]));
+    expect(marked.isRace[35]).toBe(true);
+    expect(referenceAt(runs.filter((_, i) => !marked.isRace[i]), 80).movingMin).toBe(60);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  restDaysAfter,
+  restDaysAfter, bRaceWeeks, taperFractions, type BRace,
   carbTargets, generatePlan, hillSprintCount, longestReachedOn, pinRunDays, raceEffortLongRuns, raceEffortShare, mondayOf, STRENGTH_MINUTES, hikePackPct, rampedFocuses, strengthBlockOf, strengthFocuses, recoveryWeeks, slotsForWeek, steadyBlockMinutes, strengthDaysOf, suggestLongRunMaxMinutes, thresholdReps, type HistoryRun, type PlanOptions, type SessionKind, type WeeklySchedule,
 } from "./planGenerator";
 import { guardBreaches, referenceAt, runReferences } from "./sessionGuard";
@@ -43,14 +43,16 @@ function randomCase(seed: number) {
   // And the intervals and hill sprints to days of the athlete's own.
   const pins = { quality: Math.floor(7 * r()), hillSprints: Math.floor(7 * r()) };
   schedule.sessionDaysFor = () => pins;
-  return { schedule, hist, race };
+  // Half the cases have a B race somewhere before the goal race.
+  const bRaces: BRace[] = r() < 0.5 ? [{ name: "b", day: TODAY + Math.floor((race.day - TODAY) * r()), expectedHours: 1 + 6 * r() }] : [];
+  return { schedule, hist, race, bRaces };
 }
 
 describe("generatePlan invariants (random cases)", () => {
   for (let seed = 1; seed <= 40; seed++) {
     it(`case ${seed}: budget, slots, guards, taper`, () => {
-      const { schedule, hist, race } = randomCase(seed);
-      const plan = generatePlan(hist, schedule, race, TODAY, OPTIONS);
+      const { schedule, hist, race, bRaces } = randomCase(seed);
+      const plan = generatePlan(hist, schedule, race, TODAY, { ...OPTIONS, bRaces });
       for (const w of plan.weeks) {
         expect(w.plannedMinutes).toBeLessThanOrEqual(schedule.weeklyMinutes + 1e-6);
         const runs = w.sessions.filter((s) => s.kind !== "race" && s.kind !== "strength");
@@ -97,6 +99,82 @@ describe("generatePlan invariants (random cases)", () => {
       }
     });
   }
+});
+
+describe("B races", () => {
+  const first = mondayOf(TODAY) + 7;
+  const b = (week: number, hours: number, name = "b"): BRace => ({ name, day: first + 7 * week + 5, expectedHours: hours });
+
+  it("taper by the race's length, then recover by it", () => {
+    const goal = first + 7 * 30 + 5;
+    const { weeks, conflicts } = bRaceWeeks([b(12, 5)], first, goal, 2, TODAY);
+    expect(conflicts).toEqual([]);
+    const at = (w: number) => weeks.get(first + 7 * w);
+    expect([10, 11, 12, 13, 14, 15].map((w) => at(w)?.phase)).toEqual([undefined, "taper", "race", "recovery", "maintenance", undefined]);
+    expect([at(11)!.fraction, at(12)!.fraction]).toEqual(taperFractions(5));
+    // A short race: race week only, one easy week after.
+    const short = bRaceWeeks([b(12, 2)], first, goal, 2, TODAY).weeks;
+    expect([11, 12, 13, 14].map((w) => short.get(first + 7 * w)?.phase)).toEqual([undefined, "race", "recovery", undefined]);
+  });
+
+  it("warns when a B race doesn't fit around the goal race or another B race", () => {
+    const goal = first + 7 * 20 + 5; // taper from week 19
+    const issues = (races: BRace[]) => bRaceWeeks(races, first, goal, 2, TODAY).conflicts.map((c) => c.issue);
+    expect(issues([b(19, 5)])).toEqual(["inGoalTaper"]);
+    expect(issues([b(22, 5)])).toEqual(["afterGoal"]);
+    expect(issues([b(17, 5)])).toEqual(["intoGoalTaper"]);
+    expect(issues([b(14, 5)])).toEqual(["littleBuild"]);
+    expect(issues([b(10, 5)])).toEqual([]);
+    expect(issues([b(4, 5, "one"), b(6, 5, "two")])).toEqual(["overlap"]);
+    // The goal race's taper wins: nothing of the B race's set in it.
+    const { weeks } = bRaceWeeks([b(17, 5)], first, goal, 2, TODAY);
+    expect(weeks.has(first + 7 * 19)).toBe(false);
+    expect(weeks.get(first + 7 * 18)?.phase).toBe("recovery");
+  });
+
+  it("plans a B race in the build: taper, race, days off, recovery, then building again", () => {
+    const schedule: WeeklySchedule = { weeklyMinutes: 300, longRunWeekday: 5, longRunMaxMinutes: 240 };
+    const hist = history(rng(8), 20, 3, 45, 140);
+    const race = { name: "goal", day: first + 7 * 24 + 5, expectedHours: 12, distanceKm: 100, descentM: 4000 };
+    const bRace = b(10, 5, "tune-up");
+    const plain = generatePlan(hist, schedule, race, TODAY, OPTIONS);
+    const plan = generatePlan(hist, schedule, race, TODAY, { ...OPTIONS, bRaces: [bRace] });
+    expect(plan.raceConflicts).toBeUndefined();
+    // Unchanged before its taper, and the goal race's taper the same.
+    expect(plan.weeks.slice(0, 9)).toEqual(plain.weeks.slice(0, 9));
+    expect(plan.weeks.slice(-2).map((w) => w.phase)).toEqual(plain.weeks.slice(-2).map((w) => w.phase));
+    expect(plan.weeks.slice(9, 13).map((w) => w.phase)).toEqual(["taper", "race", "recovery", "maintenance"]);
+    const raceWeek = plan.weeks[10];
+    const raceSession = raceWeek.sessions.find((x) => x.kind === "race")!;
+    expect([raceSession.day, raceSession.raceName, raceSession.minutes]).toEqual([bRace.day, "tune-up", 300]);
+    // No running the day before the race or after it that week; days off after.
+    expect(raceWeek.sessions.filter((x) => x.kind !== "race" && x.day >= bRace.day - 1)).toEqual([]);
+    expect(plan.weeks[11].restUntil).toBe(bRace.day + 1 + restDaysAfter(300));
+    expect(plan.weeks[11].sessions.some((x) => x.day < bRace.day + 1 + restDaysAfter(300))).toBe(false);
+    expect(plan.weeks.slice(13, 16).some((w) => w.phase === "base" || w.phase === "specific")).toBe(true);
+    // Long runs before it keep the goal race's effort.
+    const longs = (p: typeof plan) => p.weeks.slice(0, 9).flatMap((w) => w.sessions.filter((x) => x.kind === "long").map((x) => x.raceEffort));
+    expect(longs(plan)).toEqual(longs(plain));
+  });
+
+  it("doesn't let a B race raise the run limits after it", () => {
+    const schedule: WeeklySchedule = { weeklyMinutes: 300, longRunWeekday: 5, longRunMaxMinutes: 240 };
+    const hist = history(rng(8), 20, 3, 45, 140);
+    const race = { name: "goal", day: first + 7 * 24 + 5, expectedHours: 12 };
+    const long = generatePlan(hist, schedule, race, TODAY, { ...OPTIONS, bRaces: [b(10, 8)] });
+    // Run limits after it grow from the runs, not the race.
+    const allowances = long.weeks.slice(11).flatMap((w) => w.sessions.filter((x) => x.allowance).map((x) => x.allowance!.movingMin));
+    expect(Math.max(...allowances)).toBeLessThanOrEqual(1.1 * schedule.longRunMaxMinutes + 1e-6);
+  });
+
+  it("gives a past B race not yet synced its days off", () => {
+    const schedule: WeeklySchedule = { weeklyMinutes: 300, longRunWeekday: 5, longRunMaxMinutes: 240 };
+    const hist = history(rng(8), 20, 3, 45, 140);
+    const race = { name: "goal", day: TODAY + 150, expectedHours: 12 };
+    const plan = generatePlan(hist, schedule, race, TODAY + 1, { ...OPTIONS, includeCurrentWeek: true, bRaces: [{ name: "b", day: TODAY, expectedHours: 5 }] });
+    expect(plan.weeks[0].restUntil).toBe(TODAY + 1 + restDaysAfter(300));
+    expect(plan.weeks[1].phase).toBe("recovery");
+  });
 });
 
 describe("strength blocks", () => {

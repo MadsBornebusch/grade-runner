@@ -145,6 +145,33 @@ export interface GoalRace {
   distanceKm?: number;
 }
 
+/** A race that matters but isn't the goal (user request, 2026-12-14):
+ * tapered for and recovered from by its length, inside the build to the
+ * goal race. */
+export interface BRace {
+  name: string;
+  /** Days since 1970-01-01. */
+  day: number;
+  expectedHours: number;
+  descentM?: number;
+  steepDescentM?: number;
+}
+
+/** A B race the plan can't fit as asked: `inGoalTaper`, it falls in the
+ * goal race's taper and isn't planned; `afterGoal`, on or after the goal
+ * race; `intoGoalTaper`, its recovery runs into the goal race's taper and
+ * is cut short; `littleBuild`, fewer than MIN_BUILD_WEEKS_AFTER_B build
+ * weeks between its recovery and the goal race's taper; `overlap`, its
+ * taper starts before the B race before it (`other`) has been recovered
+ * from. */
+export interface RaceConflict {
+  day: number;
+  name: string;
+  issue: "inGoalTaper" | "afterGoal" | "intoGoalTaper" | "littleBuild" | "overlap";
+  buildWeeks?: number;
+  other?: string;
+}
+
 export interface PlanOptions {
   /** Assumption: chronic load +5% per build week, about 5% more weekly
    * volume per week once on the ramp (inside the common <= 10%/week
@@ -193,9 +220,12 @@ export interface PlanOptions {
    * sprints' progression. */
   weeksSinceStart?: number;
   /** Days of user-confirmed races and the goal race: a run on one counts
-   * as a race for the recovery after it, whatever its size against the
-   * athlete's recent runs. */
+   * as a race for the recovery after it and for the session guard,
+   * whatever its size against the athlete's recent runs. */
   raceDays?: number[];
+  /** B races: ahead, tapered for and recovered from in the plan; past
+   * ones not yet synced still get their recovery. */
+  bRaces?: BRace[];
 }
 
 export type Phase = "recovery" | "maintenance" | "base" | "specific" | "deload" | "taper" | "race";
@@ -235,6 +265,8 @@ export interface PlannedSession {
   packPct?: number;
   /** Easy runs in base: short hill sprints at the end, this many. */
   hillSprints?: number;
+  /** Race sessions: the race's name. */
+  raceName?: string;
   /** Threshold runs on the flat (a track), with no climb. */
   flat?: boolean;
   /** Threshold runs: the reps (uphill where the week's hills allow). */
@@ -298,6 +330,8 @@ export interface Plan {
    * before it, so following the ramp doesn't move its start. */
   raceEffortRampFrom?: number;
   warnings: string[];
+  /** B races the plan can't fit as asked. */
+  raceConflicts?: RaceConflict[];
 }
 
 /**
@@ -338,6 +372,59 @@ export function restDaysAfter(raceMovingMin: number): number {
  */
 export function taperFractions(expectedHours: number): number[] {
   return expectedHours >= 3 ? [0.7, 0.5] : [0.6];
+}
+
+/** Assumption: fewer build weeks than this between a B race's recovery
+ * and the goal race's taper is worth a warning: about one build block
+ * (three build weeks and a deload) to gain from before tapering again. */
+export const MIN_BUILD_WEEKS_AFTER_B = 4;
+
+/** A week set by a B race: its taper (load as a fraction of the last full
+ * week), its race week, or its recovery. */
+export interface BRaceWeek {
+  phase: "taper" | "race" | "recovery" | "maintenance";
+  fraction?: number;
+  race: BRace;
+}
+
+/**
+ * The weeks the B races ahead set, by Monday, from `firstWeek`: each
+ * tapered for by its length like a goal race (taperFractions) and
+ * recovered from by its length (recoveryWeeks). The goal race's taper
+ * always wins; a later B race's taper wins over an earlier one's
+ * recovery. Races that don't fit come back as conflicts.
+ */
+export function bRaceWeeks(bRaces: BRace[], firstWeek: number, goalDay: number, goalTaperWeeks: number, today: number): { weeks: Map<number, BRaceWeek>; conflicts: RaceConflict[] } {
+  const weeks = new Map<number, BRaceWeek>();
+  const conflicts: RaceConflict[] = [];
+  const goalTaperFrom = mondayOf(goalDay) - 7 * (goalTaperWeeks - 1);
+  let prev: { name: string; recoveredBy: number } | null = null;
+  for (const b of [...bRaces].filter((x) => x.day >= today).sort((x, y) => x.day - y.day)) {
+    const at = (issue: RaceConflict["issue"], extra: Partial<RaceConflict> = {}) => conflicts.push({ day: b.day, name: b.name, issue, ...extra });
+    if (b.day >= goalDay) {
+      at("afterGoal");
+      continue;
+    }
+    const raceWeek = mondayOf(b.day);
+    if (raceWeek >= goalTaperFrom) {
+      at("inGoalTaper");
+      continue;
+    }
+    const taper = taperFractions(b.expectedHours);
+    const rec = recoveryWeeks(b.expectedHours * 60);
+    const taperFrom = raceWeek - 7 * (taper.length - 1);
+    const recoveredBy = raceWeek + 7 * (1 + rec.easy + rec.maintenance);
+    if (prev && taperFrom < prev.recoveredBy) at("overlap", { other: prev.name });
+    if (recoveredBy > goalTaperFrom) at("intoGoalTaper");
+    else if ((goalTaperFrom - recoveredBy) / 7 < MIN_BUILD_WEEKS_AFTER_B) at("littleBuild", { buildWeeks: (goalTaperFrom - recoveredBy) / 7 });
+    const set = (monday: number, week: BRaceWeek) => {
+      if (monday >= firstWeek && monday < goalTaperFrom) weeks.set(monday, week);
+    };
+    taper.forEach((fraction, k) => set(taperFrom + 7 * k, { phase: k === taper.length - 1 ? "race" : "taper", fraction, race: b }));
+    for (let j = 1; j <= rec.easy + rec.maintenance; j++) set(raceWeek + 7 * j, { phase: j <= rec.easy ? "recovery" : "maintenance", race: b });
+    prev = { name: b.name, recoveredBy };
+  }
+  return { weeks, conflicts };
 }
 
 /** Assumption: a long run of at least this share of the athlete's
@@ -543,9 +630,13 @@ export function generatePlan(
   const past = [...history].filter((r) => r.day < today).sort((a, b) => a.day - b.day);
   // Hill quantities credited up to each run's allowance (sessionGuard.ts),
   // so a run far past its limit doesn't raise the next ones.
-  const { isRace, credited } = runReferences(past);
+  const raceDays = new Set([...(options.raceDays ?? []), ...(options.bRaces ?? []).map((b) => b.day)]);
+  const { isRace, credited } = runReferences(past, raceDays);
   const firstDay = past[0]?.day ?? today;
   const planned: HistoryRun[] = [];
+  // B races ahead: their load counts toward the chronic level after them,
+  // but not toward the session guard's references (they're races).
+  const plannedRaces: { day: number; mechanical: number }[] = [];
   const nonRace = () => [...credited.filter((_, i) => !isRace[i]), ...planned];
   // Long runs at the time cap so far, done then planned, for the steady
   // block's progression: at the longest (cappedDays), and at least at the
@@ -560,7 +651,7 @@ export function generatePlan(
   const chronicBefore = (upTo: number) => {
     const n = Math.max(0, upTo - firstDay);
     const daily = new Array<number>(n).fill(0);
-    for (const r of [...past, ...planned]) if (r.day >= firstDay && r.day < upTo) daily[r.day - firstDay] += r.mechanical;
+    for (const r of [...past, ...planned, ...plannedRaces]) if (r.day >= firstDay && r.day < upTo) daily[r.day - firstDay] += r.mechanical;
     const c = ewma(capSpikes(daily), CHRONIC_TAU_DAYS);
     return { chronic: c.at(-1) ?? 0, acute: ewma(capSpikes(daily), ACUTE_TAU_DAYS).at(-1) ?? 0 };
   };
@@ -569,9 +660,10 @@ export function generatePlan(
   // athlete's runs, confirmed races and the goal race (from its expected
   // time if it hasn't synced yet). The one whose recovery runs longest
   // sets it.
-  const raceDays = new Set(options.raceDays ?? []);
   const races = past.filter((r, i) => r.movingMin > 0 && (isRace[i] || raceDays.has(r.day))).map((r) => ({ day: r.day, movingMin: r.movingMin }));
   if (recovering && !races.some((r) => r.day === race.day)) races.push({ day: race.day, movingMin: race.expectedHours * 60 });
+  // B races run but not synced yet: their recovery from the expected time.
+  for (const b of options.bRaces ?? []) if (b.day < today && !races.some((r) => r.day === b.day)) races.push({ day: b.day, movingMin: b.expectedHours * 60 });
   const firstWeek = mondayOf(today) + (options.includeCurrentWeek ? 0 : 7);
   const raceWeek = mondayOf(race.day);
   let recoveryEasy = 0;
@@ -596,6 +688,7 @@ export function generatePlan(
   if (nWeeks < 1) throw new Error("race is before the first plan week");
   if (nWeeks < taper.length + 1) warnings.push("Too few weeks before the race for a build; the plan is taper only.");
   const specificWeeks = 6;
+  const season = recovering ? { weeks: new Map<number, BRaceWeek>(), conflicts: [] } : bRaceWeeks(options.bRaces ?? [], firstWeek, race.day, taper.length, today);
 
   const budgetPerWeek = schedule.weeklyMinutes;
   const weeks: PlanWeek[] = [];
@@ -643,10 +736,14 @@ export function generatePlan(
     else if (weeksToRace < taper.length) phase = "taper";
     else if (w < recoveryEasy) phase = "recovery";
     else if (w < recoveryEasy + recoveryMaintenance) phase = "maintenance";
+    else if (season.weeks.has(start)) phase = season.weeks.get(start)!.phase;
     else {
       buildCount++;
       phase = buildCount % deloadEvery === 0 ? "deload" : weeksToRace < taper.length + specificWeeks ? "specific" : "base";
     }
+    // The week's B race, when it sets the week (its taper, race or recovery).
+    const bWeek = season.weeks.get(start)?.phase === phase ? season.weeks.get(start) : undefined;
+    if (bWeek?.phase === "race") buildCount = 0; // deloads count from the build after it
     const notes: string[] = [];
     const longRunWeek = (phase === "base" || phase === "specific") && ++longRunCount % longRunWeekEvery === 0 && longRunWeekEvery > 1;
     if (longRunWeek) notes.push("long-run week");
@@ -655,6 +752,7 @@ export function generatePlan(
     if (phase === "recovery") target = 0.5 * 7 * chronic;
     else if (phase === "maintenance") target = 7 * chronic;
     else if (phase === "deload") target = deloadFactor * (lastFullWeekMech || 7 * chronic);
+    else if (bWeek?.fraction !== undefined) target = bWeek.fraction * (lastFullWeekMech || 7 * chronic);
     else if (phase === "taper" || phase === "race") {
       const k = phase === "race" ? taper.length - 1 : taper.length - 1 - weeksToRace;
       target = taper[Math.max(0, k)] * (lastFullWeekMech || 7 * chronic);
@@ -703,7 +801,15 @@ export function generatePlan(
       raceEffortShare: raceEffortShare(weeksToRace, taper.length + specificWeeks),
       strengthLevel: (options.strengthLevel ?? 0) + w, planWeek: (options.weeksSinceStart ?? 0) + w, restUntil,
       pins: schedule.sessionDaysFor?.(start) ?? {}, flatIntervals: schedule.flatIntervalsFor?.(start) ?? false,
+      raceThisWeek: bWeek?.phase === "race" ? { name: bWeek.race.name, day: bWeek.race.day, expectedHours: bWeek.race.expectedHours, descentM: bWeek.race.descentM, steepDescentM: bWeek.race.steepDescentM } : race,
     });
+    if (bWeek?.phase === "race") {
+      const b = bWeek.race;
+      // Assumption: a B race's load at race effort for a long race, the
+      // long runs' steady-block density.
+      plannedRaces.push({ day: b.day, mechanical: b.expectedHours * (options.easyDensity + STEADY_DENSITY_SHARE * (options.maxDensity - options.easyDensity)) });
+      restUntil = Math.max(restUntil, b.day + 1 + restDaysAfter(b.expectedHours * 60));
+    }
     const plannedMech = sessions.reduce((s, x) => s + x.mechanical, 0);
     const plannedMin = sessions
       .filter((x) => x.kind !== "race" && (x.kind !== "strength" || options.strengthCountsInBudget))
@@ -778,7 +884,7 @@ export function generatePlan(
     }
   }
   const rampFrom = raceEffortLongRuns(race, schedule.longRunMaxMinutes) ? { raceEffortRampFrom: mondayOf(race.day) - 7 * (taper.length + specificWeeks + RACE_EFFORT_RAMP_WEEKS) } : {};
-  return { status: "ok", weeks, projectedChronicAtRace, comparableRaces, budgetBindsFrom, ...rampFrom, warnings };
+  return { status: "ok", weeks, projectedChronicAtRace, comparableRaces, budgetBindsFrom, ...rampFrom, warnings, ...(season.conflicts.length ? { raceConflicts: season.conflicts } : {}) };
 }
 
 function chronicOfHistory(runs: HistoryRun[], firstDay: number, upTo: number): number {
@@ -827,6 +933,9 @@ interface WeekState {
   /** WeeklySchedule.sessionDaysFor and flatIntervalsFor, this week's. */
   pins: SessionPins;
   flatIntervals: boolean;
+  /** The race in this week, if any: the goal race or a B race. The goal
+   * race (planWeek's `race`) still sets the long runs' effort and hills. */
+  raceThisWeek: GoalRace;
 }
 
 /** Assumption: weekly descent and steep descent grow at most 10% a week
@@ -866,10 +975,11 @@ function planWeek(
     allowance: allowOn(day),
   });
 
+  const weekRace = state.raceThisWeek;
   if (phase === "race") {
-    out.push({ day: race.day, kind: "race", minutes: race.expectedHours * 60, distanceKm: 0, mechanical: 0, descentM: race.descentM ?? 0, steepDescentM: race.steepDescentM ?? 0, climbM: 0 });
+    out.push({ day: weekRace.day, kind: "race", minutes: weekRace.expectedHours * 60, distanceKm: 0, mechanical: 0, descentM: weekRace.descentM ?? 0, steepDescentM: weekRace.steepDescentM ?? 0, climbM: 0, raceName: weekRace.name });
   }
-  const weekSlots = availability.filter((s) => (phase !== "race" || start + s.weekday < race.day - 1) && start + s.weekday >= state.restUntil);
+  const weekSlots = availability.filter((s) => (phase !== "race" || start + s.weekday < weekRace.day - 1) && start + s.weekday >= state.restUntil);
   const slots = weekSlots
     .filter((s) => start + s.weekday >= state.fromDay)
     .sort((a, b) => (a.weekday === longRunWeekday ? -1 : b.weekday === longRunWeekday ? 1 : b.minutes - a.minutes));

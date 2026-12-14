@@ -53,9 +53,9 @@ export const CREDITED_QUANTITIES: GuardQuantity[] = ["descentM", "steepDescentM"
  * 90, whichever is larger. `isRace[i]` says whether run i was itself a race
  * against its reference. `credited[i]` is run i as it counts toward later
  * references: its hill quantities capped at its own allowance. Runs must
- * be in time order.
+ * be in time order. Runs on `raceDays` are races too.
  */
-export function runReferences<R extends GuardRun>(runs: R[]): { reference: RunReference[]; isRace: boolean[]; credited: R[] } {
+export function runReferences<R extends GuardRun>(runs: R[], raceDays: ReadonlySet<number> = new Set()): { reference: RunReference[]; isRace: boolean[]; credited: R[] } {
   const reference: RunReference[] = [];
   const isRace: boolean[] = [];
   const credited: R[] = [];
@@ -68,10 +68,12 @@ export function runReferences<R extends GuardRun>(runs: R[]): { reference: RunRe
     for (const q of CREDITED_QUANTITIES) c[q] = Math.min(r[q], allow[q]);
     credited.push(c);
     const established = runs[0] !== undefined && r.day - runs[0].day >= WINDOW_DAYS;
+    // A day the athlete marked as a race counts as one whatever its size.
     isRace.push(
-      established &&
-        ((ref.movingMin > 0 && r.movingMin > RACE_MULTIPLE * ref.movingMin) ||
-          (ref.distanceKm > 0 && r.distanceKm > RACE_MULTIPLE * ref.distanceKm)),
+      raceDays.has(r.day) ||
+        (established &&
+          ((ref.movingMin > 0 && r.movingMin > RACE_MULTIPLE * ref.movingMin) ||
+            (ref.distanceKm > 0 && r.distanceKm > RACE_MULTIPLE * ref.distanceKm))),
     );
   }
   return { reference, isRace, credited };
