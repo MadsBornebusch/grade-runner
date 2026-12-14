@@ -7,6 +7,9 @@ import { formatDuration, parseDurationToSeconds } from "../format";
 import { TIME_ZONE, type PlanState } from "../usePlan";
 import { raceConflictText, shortDate } from "./planCopy";
 
+/** Days a past B race stays listed. */
+const KEEP_PAST_DAYS = 28;
+
 /** B races (user request, 2026-12-14): races that matter but aren't the
  * goal. The plan tapers for each and recovers from it by its length. */
 export function BRacesCard({ plan }: { plan: PlanState }) {
@@ -15,7 +18,9 @@ export function BRacesCard({ plan }: { plan: PlanState }) {
   const goalName = settings.goalRace?.name ?? "your goal race";
   const conflicts = plan.snapshot?.plan.raceConflicts ?? [];
   const todayIso = localDateKey(new Date(), TIME_ZONE);
-  const races = [...settings.bRaces].filter((b) => b.date >= todayIso).sort((a, b) => a.date.localeCompare(b.date));
+  // Past ones stay a while: their days off and recovery still shape the
+  // plan, and a race not run should be removable.
+  const races = [...settings.bRaces].filter((b) => dayNumberOf(b.date) >= dayNumberOf(todayIso) - KEEP_PAST_DAYS).sort((a, b) => a.date.localeCompare(b.date));
 
   const remove = (b: BRaceSettings) => {
     if (!window.confirm(`Remove ${b.name}?`)) return;
@@ -27,19 +32,21 @@ export function BRacesCard({ plan }: { plan: PlanState }) {
       <h3 className="section-title">B races</h3>
       <div className="card list course-list">
         {races.map((b) => {
-          const issues = conflicts.filter((c) => c.day === dayNumberOf(b.date) && c.name === b.name);
+          const past = b.date < todayIso;
+          const issues = past ? [] : conflicts.filter((c) => c.day === dayNumberOf(b.date) && c.name === b.name);
           return editing !== null && editing !== "new" && editing.id === b.id ? (
             <BRaceForm key={b.id} initial={b} todayIso={todayIso} onDone={() => setEditing(null)} />
           ) : (
             <div key={b.id}>
               <div className="course-list__row">
-                <button type="button" className="list-row" onClick={() => setEditing(b)}>
+                <button type="button" className="list-row" onClick={() => setEditing(b)} disabled={past}>
                   <Flag size={20} weight="duotone" className="muted" />
                   <span>
                     <span className="course-list__name">{b.name}</span>
                     <span className="num muted course-list__facts">
                       {shortDate(dayNumberOf(b.date))} · {formatDuration(b.expectedHours * 3600).slice(0, -3)}
                       {b.distanceKm ? ` · ${b.distanceKm} km` : ""}
+                      {past && " · past: remove it if you didn’t race"}
                     </span>
                   </span>
                 </button>

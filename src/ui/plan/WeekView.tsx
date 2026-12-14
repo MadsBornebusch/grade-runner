@@ -140,7 +140,7 @@ export function WeekView({ week, weekNumber, weekCount, overline, history, today
                     <DoneRunLine run={r} className="extra-run__line" />
                   </div>
                 ))}
-              {empty && <RestRow text={week.restUntil && d.day < week.restUntil ? "Day off after the race" : d.day < today ? "Rest" : "Rest day"} />}
+              {empty && <RestRow text={week.restUntil && d.day < week.restUntil && d.day >= (week.restFrom ?? -Infinity) ? "Day off after the race" : d.day < today ? "Rest" : "Rest day"} />}
             </li>
           );
         })}

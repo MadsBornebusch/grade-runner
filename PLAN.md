@@ -4770,6 +4770,8 @@ start at today's shown level). The cards:
   counts toward the session guard: days marked as races (B races, confirmed races, goal
   races) are races in `runReferences` whatever their size, so a 50k doesn't raise the
   long-run limit. A past B race not yet synced still gets its days off and recovery.
+  Past B races stay listed for four weeks, so one not run can be removed and its days
+  off go with it.
 - **When it doesn't fit (`RaceConflict`), warned on the race tab and the plan overview.**
   The goal race's taper always wins; a later B race's taper wins over an earlier one's
   recovery.

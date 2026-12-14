@@ -150,6 +150,9 @@ describe("B races", () => {
     // No running the day before the race or after it that week; days off after.
     expect(raceWeek.sessions.filter((x) => x.kind !== "race" && x.day >= bRace.day - 1)).toEqual([]);
     expect(plan.weeks[11].restUntil).toBe(bRace.day + 1 + restDaysAfter(300));
+    // The race week's days off are after the race, not before it.
+    expect(raceWeek.restFrom).toBe(bRace.day + 1);
+    expect(plan.weeks[9].restFrom).toBeUndefined();
     expect(plan.weeks[11].sessions.some((x) => x.day < bRace.day + 1 + restDaysAfter(300))).toBe(false);
     expect(plan.weeks.slice(13, 16).some((w) => w.phase === "base" || w.phase === "specific")).toBe(true);
     // Long runs before it keep the goal race's effort.

@@ -309,6 +309,9 @@ export interface PlanWeek {
   /** Set when the week has days off after a race: the first day running
    * (or strength) may start again. */
   restUntil?: number;
+  /** A B race's week: its days off start the day after it (`restUntil`
+   * is about those, not the days before the race). */
+  restFrom?: number;
   sessions: PlannedSession[];
   notes: string[];
 }
@@ -849,6 +852,7 @@ export function generatePlan(
       start, phase, chronicAtStart: chronic, targetMechanical: target, plannedMechanical: plannedMech, plannedMinutes: plannedMin,
       budgetMinutes: budgetPerWeek, budgetBinds: binds, longRunWeek, sessions, notes,
       ...(restUntil > start ? { restUntil } : {}),
+      ...(bWeek?.phase === "race" ? { restFrom: bWeek.race.day + 1 } : {}),
     });
   }
 

@@ -107,7 +107,7 @@ export function TodayTab({ plan, formInputs, navigate }: TodayTabProps) {
       {header}
       {raceLine}
 
-      {todays.length === 0 && week?.restUntil && today < week.restUntil ? (
+      {todays.length === 0 && week?.restUntil && today < week.restUntil && today >= (week.restFrom ?? -Infinity) ? (
         <div className="card hero-rest">
           <Moon size={28} weight="duotone" aria-hidden="true" />
           <div>
